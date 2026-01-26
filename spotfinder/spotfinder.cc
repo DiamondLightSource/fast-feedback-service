@@ -1410,18 +1410,26 @@ int run(const SpotfinderOptions &options,
             try {
                 std::vector<double> flat_coms;
                 flat_coms.reserve(reflections_3d.size() * 3);
+                std::vector<double> flat_px_var;
+                flat_px_var.reserve(reflections_3d.size() * 3);
 
                 for (const auto &refl : reflections_3d) {
                     auto [x, y, z] = refl.center_of_mass();
                     flat_coms.push_back(x);
                     flat_coms.push_back(y);
                     flat_coms.push_back(z);
+                    Vector3d xyzobs_px_variance = refl.get_xyzobs_px_variance();
+                    flat_px_var.push_back(xyzobs_px_variance[0]);
+                    flat_px_var.push_back(xyzobs_px_variance[1]);
+                    flat_px_var.push_back(xyzobs_px_variance[2]);
                 }
 
                 ReflectionTable table;
                 // Add the 3D reflections to the table
                 table.add_column(
                   "xyzobs.px.value", reflections_3d.size(), 3, flat_coms);
+                table.add_column(
+                  "xyzobs.px.variance", reflections_3d.size(), 3, flat_px_var);
                 // Map each reflection to the generated experiment ID
                 std::vector<int> id(reflections_3d.size(),
                                     table.get_experiment_ids()[0]);
