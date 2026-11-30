@@ -248,6 +248,8 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
             "90",
             "90",
             "--output-summary",
+            "--min-n-indexed",
+            "1",
         ],
         capture_output=True,
         cwd=tmp_path,
@@ -277,35 +279,40 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
         assert len(results_summary) == 20
 
     with h5py.File(tmp_path / "indexed.refl", "r") as file:
-        ids = file["/dials/processing/group_0/id"]
+        ids = file["/dials/processing/group_0/id"][()]
         xyzcal = file["/dials/processing/group_0/xyzcal.px"]
         xyzobs = file["/dials/processing/group_0/xyzobs.px.value"]
         miller_index = file["/dials/processing/group_0/miller_index"]
         delpsi = file["/dials/processing/group_0/delpsical.rad"]
-        assert len(ids) == 83
+        assert len(ids) == 42
         assert set(ids) == set(range(0, 7))  # i.e. 7 / 20 images were indexed
+        # counts per images:
+        # indexed per image = 4,4,4,5,12,9,4
+        expected_indexed_per_image = [4, 4, 4, 5, 12, 9, 4]
+        for i, n in enumerate(expected_indexed_per_image):
+            assert len(ids[ids == i]) == n
         # test values against expected / dials equivalent
         minimum = np.min(xyzcal, axis=0)
         maximum = np.max(xyzcal, axis=0)
         mean = np.mean(xyzcal, axis=0)
-        assert minimum.tolist() == pytest.approx([734.62, 736.70, 0.00], abs=5e-3)
-        assert maximum.tolist() == pytest.approx([2787.80, 2673.81, 0.00], abs=5e-3)
-        assert mean.tolist() == pytest.approx([1684.52, 1714.55, 0.00], abs=5e-3)
+        assert minimum.tolist() == pytest.approx([734.62, 833.41, 0.00], abs=5e-3)
+        assert maximum.tolist() == pytest.approx([2787.80, 2647.94, 0.00], abs=5e-3)
+        assert mean.tolist() == pytest.approx([1684.57, 1724.08, 0.00], abs=5e-3)
 
         minimum = np.min(xyzobs, axis=0)
         maximum = np.max(xyzobs, axis=0)
         mean = np.mean(xyzobs, axis=0)
-        assert minimum.tolist() == pytest.approx([735.07, 736.18, 0.50], abs=5e-3)
-        assert maximum.tolist() == pytest.approx([2788.09, 2672.50, 18.50], abs=5e-3)
-        assert mean.tolist() == pytest.approx([1684.60, 1714.56, 12.6566], abs=5e-3)
+        assert minimum.tolist() == pytest.approx([735.07, 833.27, 0.50], abs=5e-3)
+        assert maximum.tolist() == pytest.approx([2788.09, 2647.67, 18.50], abs=5e-3)
+        assert mean.tolist() == pytest.approx([1684.49, 1724.05, 13.36], abs=5e-3)
 
-        assert np.min(miller_index, axis=0).tolist() == [-19, -30, -17]
+        assert np.min(miller_index, axis=0).tolist() == [-18, -30, -14]
         assert np.max(miller_index, axis=0).tolist() == [25, 21, 10]
-        assert [int(i) for i in np.mean(miller_index, axis=0).tolist()] == [1, -1, 0]
+        assert [int(i) for i in np.mean(miller_index, axis=0).tolist()] == [2, -1, 0]
 
-        assert np.min(delpsi) == pytest.approx(-0.0018911, abs=1e-6)
-        assert np.max(delpsi) == pytest.approx(0.0138742, abs=1e-6)
-        assert np.mean(delpsi) == pytest.approx(0.0001618, abs=1e-6)
+        assert np.min(delpsi) == pytest.approx(-0.000551, abs=1e-6)
+        assert np.max(delpsi) == pytest.approx(0.001069, abs=1e-6)
+        assert np.mean(delpsi) == pytest.approx(-3.5e-6, abs=1e-6)
 
     ## Now run gpu integrator
     proc = subprocess.run(
@@ -325,15 +332,15 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
 
     # Expected n refls are not ground truth values - just use to catch unexpected changes
     # from current state
-    expected_n_refls = [1487, 249, 124, 380, 196, 108, 182]
-    expected_mean_intensity = [0.83, 3.61, 6.39, 1.28, 13.66, 11.74, 6.24]
+    expected_n_refls = [171, 108]
+    expected_mean_intensity = [15.24, 11.40]
     with h5py.File(tmp_path / "integrated.refl", "r") as file:
         ids = file["/dials/processing/group_0/id"][()]
         intensities = file["/dials/processing/group_0/intensity.sum.value"][()]
-        assert ids.size == 2726
-        assert set(ids) == set(range(0, 7))  # 7 indexed images are all integrated.
+        assert ids.size == 279
+        assert set(ids) == set(range(0, 2))  # only 2 indexed images are integrated.
         for id_, n_expected, I_expected in zip(
-            range(0, 7), expected_n_refls, expected_mean_intensity
+            range(0, 2), expected_n_refls, expected_mean_intensity
         ):
             n_this = ids[ids == id_].size
             assert n_this == n_expected
