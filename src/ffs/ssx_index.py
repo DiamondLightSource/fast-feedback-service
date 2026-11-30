@@ -55,7 +55,12 @@ class IndexingResult(BaseModel):
 
 
 class GPUIndexer:
-    def __init__(self, min_spots=10, min_n_indexed=8, outlier_algorithm=ffs.index.OutlierAlgorithm.SauterPoon):
+    def __init__(
+        self,
+        min_spots=10,
+        min_n_indexed=8,
+        outlier_algorithm=ffs.index.OutlierAlgorithm.SauterPoon,
+    ):
         import ffbidx  # Delay import to here, so that the fast
         # feedback service does not need this available to run.
 
@@ -153,8 +158,13 @@ class GPUIndexer:
                 cells = np.concatenate((cells, real_a, real_b, real_c), axis=None)
 
             ssx_index_result = ffs.index.index_from_ssx_cells(
-                cells, rlp_, xyzobs_px, self.s0, self.panel, self.min_n_indexed,
-                self.outlier_algorithm
+                cells,
+                rlp_,
+                xyzobs_px,
+                self.s0,
+                self.panel,
+                self.min_n_indexed,
+                self.outlier_algorithm,
             )
             if not ssx_index_result:
                 indexing_result = IndexingResult(
@@ -335,8 +345,10 @@ def run(args=None):
     parsed = parser.parse_args(args)
     min_spots = parsed.min_spots
     min_n_indexed = parsed.min_n_indexed
-    outlier_algorithm = {"max-separation": ffs.index.OutlierAlgorithm.MaxSeparation,
-      "sauter-poon" : ffs.index.OutlierAlgorithm.SauterPoon}[parsed.outlier_algorithm]
+    outlier_algorithm = {
+        "max-separation": ffs.index.OutlierAlgorithm.MaxSeparation,
+        "sauter-poon": ffs.index.OutlierAlgorithm.SauterPoon,
+    }[parsed.outlier_algorithm]
     output_summary = parsed.output_summary
     if not parsed.experiments:
         print("No imported experiment list provided.")
@@ -445,7 +457,9 @@ def run(args=None):
 
     ## Initialise the GPU indexer.
     try:
-        indexer = GPUIndexer(min_n_indexed=min_n_indexed, outlier_algorithm=outlier_algorithm)
+        indexer = GPUIndexer(
+            min_n_indexed=min_n_indexed, outlier_algorithm=outlier_algorithm
+        )
     except ModuleNotFoundError as e:  # if ffbidx not sourced
         print(f"ModuleNotFoundError: {e}")
         print(

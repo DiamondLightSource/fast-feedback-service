@@ -51,26 +51,23 @@ struct IndexingResult {
     // Selection_for_input is of length n_input_refls
 };
 
-enum class OutlierAlgorithm {
-    MaxSeparation,
-    SauterPoon
-};
+enum class OutlierAlgorithm { MaxSeparation, SauterPoon };
 
 std::vector<bool> max_separation_outlier_rejection(
   const mdspan_type<double> &xyzobs_px_indexed,
-  const mdspan_type<double> &xyzcal_px){
-  // Crude outlier rejection based on rmsds
-  std::size_t best_n_indexed = xyzcal_px.extent(0);
-  std::vector<bool> sel_for_indexed(best_n_indexed, false);
-  for (std::size_t i = 0; i < best_n_indexed; i++) {
-    double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
-    double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
-    double delta_r = std::sqrt(dx*dx + dy*dy);
-    if (delta_r < 2.0) {  // crude filter
-        sel_for_indexed[i] = true;
+  const mdspan_type<double> &xyzcal_px) {
+    // Crude outlier rejection based on rmsds
+    std::size_t best_n_indexed = xyzcal_px.extent(0);
+    std::vector<bool> sel_for_indexed(best_n_indexed, false);
+    for (std::size_t i = 0; i < best_n_indexed; i++) {
+        double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
+        double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
+        double delta_r = std::sqrt(dx * dx + dy * dy);
+        if (delta_r < 2.0) {  // crude filter
+            sel_for_indexed[i] = true;
+        }
     }
-  }
-  return sel_for_indexed;
+    return sel_for_indexed;
 }
 
 std::vector<bool> sauter_poon_outlier_rejection(
@@ -138,7 +135,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
   Eigen::Vector3d s0,
   Panel panel,
   int min_n_indexed,
-  OutlierAlgorithm outlier_algorithm=OutlierAlgorithm::SauterPoon) {
+  OutlierAlgorithm outlier_algorithm = OutlierAlgorithm::SauterPoon) {
     // Convert the raw input data arrays to spans
     mdspan_type<double> xyzobs_px =
       mdspan_type<double>(xyzobs_px_data.data(), xyzobs_px_data.size() / 3, 3);
@@ -230,12 +227,13 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     // now do the sauter-poon outlier rejection and return only the good data
     std::vector<bool> sel_for_indexed;
-    switch (outlier_algorithm){
+    switch (outlier_algorithm) {
     case OutlierAlgorithm::SauterPoon:
         sel_for_indexed = sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
         break;
     case OutlierAlgorithm::MaxSeparation:
-        sel_for_indexed = max_separation_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
+        sel_for_indexed =
+          max_separation_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
         break;
     }
 
