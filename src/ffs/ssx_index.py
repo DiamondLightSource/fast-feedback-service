@@ -55,7 +55,7 @@ class IndexingResult(BaseModel):
 
 
 class GPUIndexer:
-    def __init__(self, min_spots=10, min_n_indexed=8):
+    def __init__(self, min_spots=10, min_n_indexed=8, outlier_algorithm=ffs.index.OutlierAlgorithm.SauterPoon):
         import ffbidx  # Delay import to here, so that the fast
         # feedback service does not need this available to run.
 
@@ -72,6 +72,7 @@ class GPUIndexer:
         self._s0 = None
         self.min_spots = min_spots
         self.min_n_indexed = min_n_indexed
+        self.outlier_algorithm = outlier_algorithm
 
     @property
     def cell(self):
@@ -152,7 +153,8 @@ class GPUIndexer:
                 cells = np.concatenate((cells, real_a, real_b, real_c), axis=None)
 
             ssx_index_result = ffs.index.index_from_ssx_cells(
-                cells, rlp_, xyzobs_px, self.s0, self.panel, self.min_n_indexed
+                cells, rlp_, xyzobs_px, self.s0, self.panel, self.min_n_indexed,
+                self.outlier_algorithm
             )
             if not ssx_index_result:
                 indexing_result = IndexingResult(
@@ -317,6 +319,14 @@ def run(args=None):
         help="Only accept solutions with this number of indexed reflections.",
     )
     parser.add_argument(
+        "--outlier-algorithm",
+        choices=[
+            "max-separation",
+            "sauter-poon",
+        ],
+        default="sauter-poon",
+    )
+    parser.add_argument(
         "--output-summary",
         action="store_true",
         help="Save a json summary output to results_summary.json",
@@ -325,6 +335,8 @@ def run(args=None):
     parsed = parser.parse_args(args)
     min_spots = parsed.min_spots
     min_n_indexed = parsed.min_n_indexed
+    outlier_algorithm = {"max-separation": ffs.index.OutlierAlgorithm.MaxSeparation,
+      "sauter-poon" : ffs.index.OutlierAlgorithm.SauterPoon}[parsed.outlier_algorithm]
     output_summary = parsed.output_summary
     if not parsed.experiments:
         print("No imported experiment list provided.")
@@ -433,7 +445,7 @@ def run(args=None):
 
     ## Initialise the GPU indexer.
     try:
-        indexer = GPUIndexer(min_n_indexed=min_n_indexed)
+        indexer = GPUIndexer(min_n_indexed=min_n_indexed, outlier_algorithm=outlier_algorithm)
     except ModuleNotFoundError as e:  # if ffbidx not sourced
         print(f"ModuleNotFoundError: {e}")
         print(

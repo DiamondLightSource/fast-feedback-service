@@ -51,6 +51,28 @@ struct IndexingResult {
     // Selection_for_input is of length n_input_refls
 };
 
+enum class OutlierAlgorithm {
+    MaxSeparation,
+    SauterPoon
+};
+
+std::vector<bool> max_separation_outlier_rejection(
+  const mdspan_type<double> &xyzobs_px_indexed,
+  const mdspan_type<double> &xyzcal_px){
+  // Crude outlier rejection based on rmsds
+  std::size_t best_n_indexed = xyzcal_px.extent(0);
+  std::vector<bool> sel_for_indexed(best_n_indexed, false);
+  for (std::size_t i = 0; i < best_n_indexed; i++) {
+    double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
+    double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
+    double delta_r = std::sqrt(dx*dx + dy*dy);
+    if (delta_r < 2.0) {  // crude filter
+        sel_for_indexed[i] = true;
+    }
+  }
+  return sel_for_indexed;
+}
+
 std::vector<bool> sauter_poon_outlier_rejection(
   const mdspan_type<double> &xyzobs_px_indexed,
   const mdspan_type<double> &xyzcal_px) {
@@ -115,7 +137,8 @@ std::optional<IndexingResult> index_from_ssx_cells(
   std::vector<double> xyzobs_px_data,
   Eigen::Vector3d s0,
   Panel panel,
-  int min_n_indexed) {
+  int min_n_indexed,
+  OutlierAlgorithm outlier_algorithm=OutlierAlgorithm::SauterPoon) {
     // Convert the raw input data arrays to spans
     mdspan_type<double> xyzobs_px =
       mdspan_type<double>(xyzobs_px_data.data(), xyzobs_px_data.size() / 3, 3);
@@ -206,8 +229,15 @@ std::optional<IndexingResult> index_from_ssx_cells(
     auto &xyzcal_px = xyzcal_px_.value();
 
     // now do the sauter-poon outlier rejection and return only the good data
-    std::vector<bool> sel_for_indexed =
-      sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
+    std::vector<bool> sel_for_indexed;
+    switch (outlier_algorithm){
+    case OutlierAlgorithm::SauterPoon:
+        sel_for_indexed = sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
+        break;
+    case OutlierAlgorithm::MaxSeparation:
+        sel_for_indexed = max_separation_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
+        break;
+    }
 
     double rmsd_x = 0.0;
     double rmsd_y = 0.0;
@@ -309,6 +339,9 @@ NB_MODULE(index, m) {
       .def_prop_ro("rmsds", [](const IndexingResult &r) { return r.rmsds; })
       .def_prop_ro("selection_for_input",
                    [](const IndexingResult &r) { return r.selection_for_input; });
+    nb::enum_<OutlierAlgorithm>(m, "OutlierAlgorithm")
+      .value("SauterPoon", OutlierAlgorithm::SauterPoon)
+      .value("MaxSeparation", OutlierAlgorithm::MaxSeparation);
     m.def("make_panel", &make_panel, "Create a configured Panel object");
     m.def("calculate_mu_for_material_at_wavelength",
           &calculate_mu_for_material_at_wavelength,
@@ -327,6 +360,7 @@ NB_MODULE(index, m) {
           nb::arg("s0"),
           nb::arg("panel"),
           nb::arg("min_n_indexed"),
+          nb::arg("outlier_algorithm") = OutlierAlgorithm::SauterPoon,
           "Assign miller indices to the best crystal, predict reflections and "
           "calculate rnmsds");
 }
