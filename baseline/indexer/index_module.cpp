@@ -1,18 +1,17 @@
-#include <optional>
-
 #include <nanobind/eigen/dense.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
+#include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
-#include <nanobind/stl/optional.h>
 
 #include <dx2/crystal.hpp>
 #include <dx2/detector.hpp>
 #include <dx2/detector_attenuations.hpp>
 #include <dx2/reflection.hpp>
 #include <experimental/mdspan>
+#include <optional>
 #include <tuple>
 
 #include "assign_indices.cc"
@@ -53,74 +52,70 @@ struct IndexingResult {
 };
 
 std::vector<bool> sauter_poon_outlier_rejection(
-  const mdspan_type<double>& xyzobs_px_indexed,
-  const mdspan_type<double>& xyzcal_px
-){
-  // Implements sauter-poon outlier rejection method of DIALS.
-  struct Residual {
-      std::size_t index;
-      double dr;
-  };
+  const mdspan_type<double> &xyzobs_px_indexed,
+  const mdspan_type<double> &xyzcal_px) {
+    // Implements sauter-poon outlier rejection method of DIALS.
+    struct Residual {
+        std::size_t index;
+        double dr;
+    };
 
-  std::vector<Residual> residuals;
-  std::size_t best_n_indexed = xyzcal_px.extent(0);
-  residuals.reserve(best_n_indexed);
+    std::vector<Residual> residuals;
+    std::size_t best_n_indexed = xyzcal_px.extent(0);
+    residuals.reserve(best_n_indexed);
 
-  for (std::size_t i = 0; i < best_n_indexed; i++) {
-      double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
-      double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
-      residuals.push_back({i, std::sqrt(dx * dx + dy * dy)});
-  }
+    for (std::size_t i = 0; i < best_n_indexed; i++) {
+        double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
+        double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
+        residuals.push_back({i, std::sqrt(dx * dx + dy * dy)});
+    }
 
-  std::sort(
-      residuals.begin(),
-      residuals.end(),
-      [](const Residual &a, const Residual &b) {return a.dr < b.dr;}
-  );
-  const double fit_fraction = 0.4;
+    std::sort(residuals.begin(),
+              residuals.end(),
+              [](const Residual &a, const Residual &b) { return a.dr < b.dr; });
+    const double fit_fraction = 0.4;
 
-  std::size_t fit_limit = std::max<std::size_t>(
-      4,
-      static_cast<std::size_t>(fit_fraction * residuals.size())
-  );
+    std::size_t fit_limit = std::max<std::size_t>(
+      4, static_cast<std::size_t>(fit_fraction * residuals.size()));
 
-  double sum_r2 = 0.0;
-  for (std::size_t i = 0; i < fit_limit; i++) {
-      sum_r2 += residuals[i].dr * residuals[i].dr;
-  }
-  double sigma = std::sqrt(sum_r2 / (2.0 * fit_limit));
+    double sum_r2 = 0.0;
+    for (std::size_t i = 0; i < fit_limit; i++) {
+        sum_r2 += residuals[i].dr * residuals[i].dr;
+    }
+    double sigma = std::sqrt(sum_r2 / (2.0 * fit_limit));
 
-  std::size_t cutoff_index = residuals.size();
+    std::size_t cutoff_index = residuals.size();
 
-  // Determine the changepoint - when the residuals are more than sigma away from the
-  // expected based on the distribution.
-  for (std::size_t i = fit_limit; i < residuals.size(); ++i) {
-      const double p = static_cast<double>(i) / static_cast<double>(residuals.size());
-      if (p >= 0.999) {
-          break;
-      }
-      const double expected_r = sigma * std::sqrt(-2.0 * std::log(1.0 - p));
-      const double excess = residuals[i].dr - expected_r;
-      if (excess >= sigma) {
-          cutoff_index = i;
-          break;
-      }
-  }
-  std::vector<bool> sel_for_indexed(best_n_indexed, true);
-  if (cutoff_index < residuals.size()) {
-      for (std::size_t i = cutoff_index; i < residuals.size(); ++i) {
-          sel_for_indexed[residuals[i].index] = false;
-      }
-  }
-  return sel_for_indexed;
+    // Determine the changepoint - when the residuals are more than sigma away from the
+    // expected based on the distribution.
+    for (std::size_t i = fit_limit; i < residuals.size(); ++i) {
+        const double p = static_cast<double>(i) / static_cast<double>(residuals.size());
+        if (p >= 0.999) {
+            break;
+        }
+        const double expected_r = sigma * std::sqrt(-2.0 * std::log(1.0 - p));
+        const double excess = residuals[i].dr - expected_r;
+        if (excess >= sigma) {
+            cutoff_index = i;
+            break;
+        }
+    }
+    std::vector<bool> sel_for_indexed(best_n_indexed, true);
+    if (cutoff_index < residuals.size()) {
+        for (std::size_t i = cutoff_index; i < residuals.size(); ++i) {
+            sel_for_indexed[residuals[i].index] = false;
+        }
+    }
+    return sel_for_indexed;
 }
 
-std::optional<IndexingResult> index_from_ssx_cells(const std::vector<double> &crystal_vectors,
-                                    std::vector<double> rlp_data,
-                                    std::vector<double> xyzobs_px_data,
-                                    Eigen::Vector3d s0,
-                                    Panel panel,
-                                    int min_n_indexed) {
+std::optional<IndexingResult> index_from_ssx_cells(
+  const std::vector<double> &crystal_vectors,
+  std::vector<double> rlp_data,
+  std::vector<double> xyzobs_px_data,
+  Eigen::Vector3d s0,
+  Panel panel,
+  int min_n_indexed) {
     // Convert the raw input data arrays to spans
     mdspan_type<double> xyzobs_px =
       mdspan_type<double>(xyzobs_px_data.data(), xyzobs_px_data.size() / 3, 3);
@@ -183,8 +178,8 @@ std::optional<IndexingResult> index_from_ssx_cells(const std::vector<double> &cr
     std::vector<int> best_miller_indices = miller_indices[max_index];
     int best_n_indexed = n_indexed[max_index];
 
-    if (best_n_indexed < min_n_indexed){
-      return std::nullopt;
+    if (best_n_indexed < min_n_indexed) {
+        return std::nullopt;
     }
 
     Matrix3d A = A_matrices[max_index];
@@ -209,9 +204,10 @@ std::optional<IndexingResult> index_from_ssx_cells(const std::vector<double> &cr
     auto &delpsi = delpsi_.value();
     auto xyzcal_px_ = refls.column<double>("xyzcal.px");
     auto &xyzcal_px = xyzcal_px_.value();
-    
+
     // now do the sauter-poon outlier rejection and return only the good data
-    std::vector<bool> sel_for_indexed = sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
+    std::vector<bool> sel_for_indexed =
+      sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
 
     double rmsd_x = 0.0;
     double rmsd_y = 0.0;
@@ -230,8 +226,8 @@ std::optional<IndexingResult> index_from_ssx_cells(const std::vector<double> &cr
         ++n;
     }
 
-    if (n < min_n_indexed){
-      return std::nullopt;
+    if (n < min_n_indexed) {
+        return std::nullopt;
     }
 
     std::vector<double> rmsds;

@@ -248,7 +248,8 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
             "90",
             "90",
             "--output-summary",
-            "--min-n-indexed", "1",
+            "--min-n-indexed",
+            "1",
         ],
         capture_output=True,
         cwd=tmp_path,
@@ -306,7 +307,7 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
         assert mean.tolist() == pytest.approx([1684.49, 1724.05, 13.36], abs=5e-3)
 
         assert np.min(miller_index, axis=0).tolist() == [-18, -30, -14]
-        assert np.max(miller_index, axis=0).tolist() == [25, 21, 10 ]
+        assert np.max(miller_index, axis=0).tolist() == [25, 21, 10]
         assert [int(i) for i in np.mean(miller_index, axis=0).tolist()] == [2, -1, 0]
 
         assert np.min(delpsi) == pytest.approx(-0.000551, abs=1e-6)

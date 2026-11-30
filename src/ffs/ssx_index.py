@@ -311,7 +311,10 @@ def run(args=None):
         "--min-spots", type=int, default=10, help="Only attempt indexing on"
     )
     parser.add_argument(
-        "--min-n-indexed", type=int, default=8, help="Only accept solutions with this number of indexed reflections."
+        "--min-n-indexed",
+        type=int,
+        default=8,
+        help="Only accept solutions with this number of indexed reflections.",
     )
     parser.add_argument(
         "--output-summary",
