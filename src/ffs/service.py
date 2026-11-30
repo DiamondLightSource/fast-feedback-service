@@ -67,7 +67,7 @@ class PiaRequest(BaseModel):
     def is_cbf_template(self) -> bool:
         return self.is_cbf and "#" in self.filename.name
 
-    @pydantic.validator("unit_cell", pre=True)
+    @pydantic.field_validator("unit_cell", mode="before")
     def check_unit_cell(cls, v):
         if not v:
             return None
@@ -109,7 +109,7 @@ class DetectorParameters(BaseModel):
         super().__init_subclass__(**kwargs)
         missing_defaults = [
             name
-            for name, field in cls.__fields__.items()
+            for name, field in cls.model_fields.items()
             if field.default is None and field.default_factory is None
         ]
         if missing_defaults:
