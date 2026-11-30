@@ -18,7 +18,7 @@ from ffs.service import (  # noqa: E402
 
 
 def test_read_cbf_header(dials_data):
-    d = dials_data("cunir_serial", pathlib=True)
+    d = dials_data("cunir_serial")
     header = read_cbf_header(d / "merlin0047_17000.cbf")
     assert header.detector_type == "Pilatus6M"
     assert header.wavelength == pytest.approx(1.37611)

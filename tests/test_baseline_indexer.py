@@ -46,8 +46,8 @@ def _assert_equal_to_rounding(actual: object, expected: object, path: str) -> No
 def test_baseline_indexer(tmp_path, dials_data):
     indexer_path: str | Path | None = os.getenv("INDEXER")
     assert indexer_path is not None
-    source = dials_data("indexing_test_data", pathlib=True) / "ins14_24_strong.refl.gz"
-    expts = dials_data("indexing_test_data", pathlib=True) / "ins14_24_imported.expt"
+    source = dials_data("indexing_test_data") / "ins14_24_strong.refl.gz"
+    expts = dials_data("indexing_test_data") / "ins14_24_imported.expt"
     shutil.copy(source, tmp_path / source.name)
     subprocess.run(["gunzip", source.name], cwd=tmp_path)
     subprocess.run(
@@ -250,8 +250,8 @@ def test_baseline_indexer(tmp_path, dials_data):
 def test_baseline_indexer_c2sum(tmp_path, dials_data):
     indexer_path: str | Path | None = os.getenv("INDEXER")
     assert indexer_path is not None
-    source = dials_data("indexing_test_data", pathlib=True) / "c2sum_strong.refl.gz"
-    expts = dials_data("indexing_test_data", pathlib=True) / "c2sum_imported.expt"
+    source = dials_data("indexing_test_data") / "c2sum_strong.refl.gz"
+    expts = dials_data("indexing_test_data") / "c2sum_imported.expt"
     shutil.copy(source, tmp_path / source.name)
     subprocess.run(["gunzip", source.name], cwd=tmp_path)
     subprocess.run(
