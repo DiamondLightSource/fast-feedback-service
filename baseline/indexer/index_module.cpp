@@ -1,9 +1,12 @@
+#include <optional>
+
 #include <nanobind/eigen/dense.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
+#include <nanobind/stl/optional.h>
 
 #include <dx2/crystal.hpp>
 #include <dx2/detector.hpp>
@@ -49,11 +52,75 @@ struct IndexingResult {
     // Selection_for_input is of length n_input_refls
 };
 
-IndexingResult index_from_ssx_cells(const std::vector<double> &crystal_vectors,
+std::vector<bool> sauter_poon_outlier_rejection(
+  const mdspan_type<double>& xyzobs_px_indexed,
+  const mdspan_type<double>& xyzcal_px
+){
+  // Implements sauter-poon outlier rejection method of DIALS.
+  struct Residual {
+      std::size_t index;
+      double dr;
+  };
+
+  std::vector<Residual> residuals;
+  std::size_t best_n_indexed = xyzcal_px.extent(0);
+  residuals.reserve(best_n_indexed);
+
+  for (std::size_t i = 0; i < best_n_indexed; i++) {
+      double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
+      double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
+      residuals.push_back({i, std::sqrt(dx * dx + dy * dy)});
+  }
+
+  std::sort(
+      residuals.begin(),
+      residuals.end(),
+      [](const Residual &a, const Residual &b) {return a.dr < b.dr;}
+  );
+  const double fit_fraction = 0.4;
+
+  std::size_t fit_limit = std::max<std::size_t>(
+      4,
+      static_cast<std::size_t>(fit_fraction * residuals.size())
+  );
+
+  double sum_r2 = 0.0;
+  for (std::size_t i = 0; i < fit_limit; i++) {
+      sum_r2 += residuals[i].dr * residuals[i].dr;
+  }
+  double sigma = std::sqrt(sum_r2 / (2.0 * fit_limit));
+
+  std::size_t cutoff_index = residuals.size();
+
+  // Determine the changepoint - when the residuals are more than sigma away from the
+  // expected based on the distribution.
+  for (std::size_t i = fit_limit; i < residuals.size(); ++i) {
+      const double p = static_cast<double>(i) / static_cast<double>(residuals.size());
+      if (p >= 0.999) {
+          break;
+      }
+      const double expected_r = sigma * std::sqrt(-2.0 * std::log(1.0 - p));
+      const double excess = residuals[i].dr - expected_r;
+      if (excess >= sigma) {
+          cutoff_index = i;
+          break;
+      }
+  }
+  std::vector<bool> sel_for_indexed(best_n_indexed, true);
+  if (cutoff_index < residuals.size()) {
+      for (std::size_t i = cutoff_index; i < residuals.size(); ++i) {
+          sel_for_indexed[residuals[i].index] = false;
+      }
+  }
+  return sel_for_indexed;
+}
+
+std::optional<IndexingResult> index_from_ssx_cells(const std::vector<double> &crystal_vectors,
                                     std::vector<double> rlp_data,
                                     std::vector<double> xyzobs_px_data,
                                     Eigen::Vector3d s0,
-                                    Panel panel) {
+                                    Panel panel,
+                                    int min_n_indexed) {
     // Convert the raw input data arrays to spans
     mdspan_type<double> xyzobs_px =
       mdspan_type<double>(xyzobs_px_data.data(), xyzobs_px_data.size() / 3, 3);
@@ -115,6 +182,11 @@ IndexingResult index_from_ssx_cells(const std::vector<double> &crystal_vectors,
     std::vector<size_t> selection = selections[max_index];
     std::vector<int> best_miller_indices = miller_indices[max_index];
     int best_n_indexed = n_indexed[max_index];
+
+    if (best_n_indexed < min_n_indexed){
+      return std::nullopt;
+    }
+
     Matrix3d A = A_matrices[max_index];
 
     // Select on the input xyzobs_px to get the values for only indexed reflections
@@ -133,29 +205,35 @@ IndexingResult index_from_ssx_cells(const std::vector<double> &crystal_vectors,
       "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
     simple_still_reflection_predictor(s0, A, panel, refls);
 
-    // now do some outlier rejection and return only the good data
     auto delpsi_ = refls.column<double>("delpsical.rad");
     auto &delpsi = delpsi_.value();
     auto xyzcal_px_ = refls.column<double>("xyzcal.px");
     auto &xyzcal_px = xyzcal_px_.value();
+    
+    // now do the sauter-poon outlier rejection and return only the good data
+    std::vector<bool> sel_for_indexed = sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px);
 
-    std::vector<bool> sel_for_indexed(best_n_indexed, false);
-    double rmsd_x = 0;
-    double rmsd_y = 0;
-    double rmsd_psi = 0;
+    double rmsd_x = 0.0;
+    double rmsd_y = 0.0;
+    double rmsd_psi = 0.0;
     int n = 0;
+
     for (std::size_t i = 0; i < best_n_indexed; i++) {
-        double dx = std::pow(xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0), 2);
-        double dy = std::pow(xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1), 2);
-        double delta_r = std::sqrt(dx + dy);
-        if (delta_r < 2.0) {  // crude filter for now.
-            rmsd_x += dx;
-            rmsd_y += dy;
-            rmsd_psi += std::pow(delpsi(i, 0), 2);
-            sel_for_indexed[i] = true;
-            n += 1;
+        if (!sel_for_indexed[i]) {
+            continue;
         }
+        double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
+        double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
+        rmsd_x += dx * dx;
+        rmsd_y += dy * dy;
+        rmsd_psi += delpsi(i, 0) * delpsi(i, 0);
+        ++n;
     }
+
+    if (n < min_n_indexed){
+      return std::nullopt;
+    }
+
     std::vector<double> rmsds;
     if (n > 0) {
         rmsd_x = std::sqrt(rmsd_x / n);
@@ -252,6 +330,7 @@ NB_MODULE(index, m) {
           nb::arg("xyzobs_px"),
           nb::arg("s0"),
           nb::arg("panel"),
+          nb::arg("min_n_indexed"),
           "Assign miller indices to the best crystal, predict reflections and "
           "calculate rnmsds");
 }

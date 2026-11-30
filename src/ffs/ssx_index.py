@@ -151,8 +151,14 @@ class GPUIndexer:
                 cells = np.concatenate((cells, real_a, real_b, real_c), axis=None)
 
             ssx_index_result = ffs.index.index_from_ssx_cells(
-                cells, rlp_, xyzobs_px, self.s0, self.panel
+                cells, rlp_, xyzobs_px, self.s0, self.panel, 8
             )
+            if not ssx_index_result:
+                indexing_result = IndexingResult(
+                    lattices=[],
+                    n_unindexed=n_initial,
+                )
+                return indexing_result
             n_indexed = len(ssx_index_result.delpsi)
 
             n_unindexed = n_initial - n_indexed
@@ -280,6 +286,7 @@ class OutputAggregator:
             group["bbox"] = np.concatenate(self.bboxes)
             group["spot_covariance_2d_packed"] = np.concatenate(self.covariances)
             group["spot_mobs_2d"] = np.concatenate(self.mobs)
+            print(f"Saved {ids_array.shape[0]} reflections to {filename}")
 
 
 def run(args=None):
