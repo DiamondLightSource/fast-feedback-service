@@ -55,7 +55,7 @@ class IndexingResult(BaseModel):
 
 
 class GPUIndexer:
-    def __init__(self, min_spots=10):
+    def __init__(self, min_spots=10, min_n_indexed=8):
         import ffbidx  # Delay import to here, so that the fast
         # feedback service does not need this available to run.
 
@@ -71,6 +71,7 @@ class GPUIndexer:
         self._wavelength = None
         self._s0 = None
         self.min_spots = min_spots
+        self.min_n_indexed = min_n_indexed
 
     @property
     def cell(self):
@@ -151,7 +152,7 @@ class GPUIndexer:
                 cells = np.concatenate((cells, real_a, real_b, real_c), axis=None)
 
             ssx_index_result = ffs.index.index_from_ssx_cells(
-                cells, rlp_, xyzobs_px, self.s0, self.panel, 8
+                cells, rlp_, xyzobs_px, self.s0, self.panel, self.min_n_indexed
             )
             if not ssx_index_result:
                 indexing_result = IndexingResult(
@@ -310,6 +311,9 @@ def run(args=None):
         "--min-spots", type=int, default=10, help="Only attempt indexing on"
     )
     parser.add_argument(
+        "--min-n-indexed", type=int, default=8, help="Only accept solutions with this number of indexed reflections."
+    )
+    parser.add_argument(
         "--output-summary",
         action="store_true",
         help="Save a json summary output to results_summary.json",
@@ -317,6 +321,7 @@ def run(args=None):
 
     parsed = parser.parse_args(args)
     min_spots = parsed.min_spots
+    min_n_indexed = parsed.min_n_indexed
     output_summary = parsed.output_summary
     if not parsed.experiments:
         print("No imported experiment list provided.")
@@ -425,7 +430,7 @@ def run(args=None):
 
     ## Initialise the GPU indexer.
     try:
-        indexer = GPUIndexer()
+        indexer = GPUIndexer(min_n_indexed=min_n_indexed)
     except ModuleNotFoundError as e:  # if ffbidx not sourced
         print(f"ModuleNotFoundError: {e}")
         print(
