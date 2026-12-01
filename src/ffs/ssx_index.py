@@ -575,8 +575,9 @@ def run(args=None):
         header = ["Image", "N-strong", "N-indexed", "RMSD_X", "RMSD_Y", "RMSD_dPsi"]
         for i, v in results_summary.items():
             data = v[0]
-            row = [f"{i}", f"{data['n_strong']}"]
+            # Only report on successfully indexed images
             if "RMSD_X" in data:
+                row = [f"{i}", f"{data['n_strong']}"]
                 row.extend([f"{data['n_indexed']}", f"{data['RMSD_X']:.3f}", f"{data['RMSD_Y']:.3f}", f"{data['RMSD_dPsi']:.5f}"])
                 rows.append(row)
         logger.info("\n"+tabulate.tabulate(rows, headers=header))
