@@ -600,6 +600,4 @@ def run(args=None):
 
 
 if __name__ == "__main__":
-    st = time.time()
     run(sys.argv[1:])
-    logger.info(f"Program time: {time.time() - st:.3f}s")
