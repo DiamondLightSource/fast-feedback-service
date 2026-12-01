@@ -136,7 +136,7 @@ class GPUIndexer:
     def s0(self):
         return self._s0
 
-    def index(self, xyzobs_px: np.array) -> IndexingResult:
+    def index(self, xyzobs_px: np.array, space_group: str = "P1") -> IndexingResult:
         n_initial = int(xyzobs_px.size / 3)
         if xyzobs_px.size < (self.min_spots * 3):
             indexing_result = IndexingResult(
@@ -191,8 +191,9 @@ class GPUIndexer:
                 xyzobs_px,
                 self.s0,
                 self.panel,
+                space_group,
                 self.min_n_indexed,
-                self.outlier_algorithm,
+                self.outlier_algorithm
             )
             if not ssx_index_result:
                 indexing_result = IndexingResult(
@@ -207,7 +208,7 @@ class GPUIndexer:
                 lattices=[
                     IndexedLatticeResult(
                         unit_cell=tuple(ssx_index_result.cell_parameters),
-                        space_group="P1",
+                        space_group=space_group,
                         n_indexed=n_indexed,
                         A_matrix=ssx_index_result.A_matrix.flatten(),
                         miller_indices=ssx_index_result.miller_indices,
@@ -348,6 +349,9 @@ def run(args=None):
         help="Unit cell parameters: a b c alpha beta gamma",
     )
     parser.add_argument(
+        "-sg", "--space-group", type=str, default="P1", help="Space group symmetry to apply to the lattice."
+    )
+    parser.add_argument(
         "--min-spots", type=int, default=10, help="Only attempt indexing on"
     )
     parser.add_argument(
@@ -374,6 +378,7 @@ def run(args=None):
 
     setup_logger("ffs.ssx_index.log", level=os.getenv("LOG_LEVEL"))
 
+    space_group = parsed.space_group
     min_spots = parsed.min_spots
     min_n_indexed = parsed.min_n_indexed
     outlier_algorithm = {
@@ -523,7 +528,7 @@ def run(args=None):
             continue
         n_considered += 1
         xyz_data = data_arrays.xyz.flatten()
-        result = indexer.index(xyz_data)
+        result = indexer.index(xyz_data, space_group)
         if result.lattices:
             n_indexed_images += 1
             lattice = result.lattices[0]

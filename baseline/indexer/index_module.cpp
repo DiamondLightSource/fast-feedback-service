@@ -17,6 +17,8 @@
 #include "assign_indices.cc"
 #include "stills_predictor.cc"
 #include "xyz_to_rlp.cc"
+#include "refine_candidate.cc"
+#include "ffs_logger.hpp"
 
 namespace nb = nanobind;
 
@@ -128,12 +130,29 @@ std::vector<bool> sauter_poon_outlier_rejection(
     return sel_for_indexed;
 }
 
+void refine_ssx_crystal(Crystal &crystal,
+                    ReflectionTable &obs,
+                    Goniometer gonio,
+                    MonochromaticBeam &beam,
+                    Panel &panel){
+    auto t4 = std::chrono::system_clock::now();
+    // obs needs  xyzobs.mm.value, xyzcal.mm"
+    double xyrmsd = refine_indexing_candidate(crystal, gonio, beam, panel, obs);
+    std::chrono::duration<double> elapsed_time_refine =
+      std::chrono::system_clock::now() - t4;
+    auto flags_ = obs.column<uint64_t>("flags");
+    int n_refl = flags_.value().extent(0);
+    //logger.debug("Time for refinement: {:.5f}s", elapsed_time_refine.count());
+    logger.info("rmsd_xy {:.5f} on {} reflections", xyrmsd, n_refl);  
+}
+
 std::optional<IndexingResult> index_from_ssx_cells(
   const std::vector<double> &crystal_vectors,
   std::vector<double> rlp_data,
   std::vector<double> xyzobs_px_data,
   Eigen::Vector3d s0,
   Panel panel,
+  std::string space_group,
   int min_n_indexed,
   OutlierAlgorithm outlier_algorithm = OutlierAlgorithm::SauterPoon) {
     // Convert the raw input data arrays to spans
@@ -206,10 +225,12 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     // Select on the input xyzobs_px to get the values for only indexed reflections
     std::vector<double> xyzobs_px_indexed_data;
+    std::vector<double> xyzobs_mm_indexed_data;
     for (auto &i : selection) {
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 0));
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 1));
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 2));
+        xyzobs_mm
     }
     mdspan_type<double> xyzobs_px_indexed = mdspan_type<double>(
       xyzobs_px_indexed_data.data(), xyzobs_px_indexed_data.size() / 3, 3);
@@ -218,6 +239,9 @@ std::optional<IndexingResult> index_from_ssx_cells(
     ReflectionTable refls;
     refls.add_column(
       "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
+    refls.add_column(
+        "xyzobs.mm.value"
+    )
     simple_still_reflection_predictor(s0, A, panel, refls);
 
     auto delpsi_ = refls.column<double>("delpsical.rad");
@@ -237,20 +261,56 @@ std::optional<IndexingResult> index_from_ssx_cells(
         break;
     }
 
+    ReflectionTable filtered_refls = refls.select(sel_for_indexed);
+
+    MonochromaticBeam beam = MonochromaticBeam(s0);
+    Goniometer gonio = Goniometer();
+    refine_ssx_crystal(crystals[max_index], filtered_refls, gonio, beam, panel);
+
+    // Constrain cell after outlier rejection
+    Crystal xtal = Crystal(A, *gemmi::find_spacegroup_by_name(space_group));
+    xtal.apply_lattice_constraints();
+
+    // Now predict (generates xyzcal.px and delpsi).
+    ReflectionTable refls2;
+    refls2.add_column(
+      "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
+    simple_still_reflection_predictor(s0, xtal.get_A_matrix(), panel, refls2);
+
+    auto delpsi_2 = refls2.column<double>("delpsical.rad");
+    auto &delpsi2 = delpsi_2.value();
+    auto xyzcal_px_2 = refls2.column<double>("xyzcal.px");
+    auto &xyzcal_px2 = xyzcal_px_2.value();
+
+
+    // Then redo sauter poon.
+    std::vector<bool> sel_for_indexed2;
+    switch (outlier_algorithm) {
+    case OutlierAlgorithm::SauterPoon:
+        sel_for_indexed2 = sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px2);
+        break;
+    case OutlierAlgorithm::MaxSeparation:
+        sel_for_indexed2 =
+          max_separation_outlier_rejection(xyzobs_px_indexed, xyzcal_px2);
+        break;
+    }
+
+    
+
     double rmsd_x = 0.0;
     double rmsd_y = 0.0;
     double rmsd_psi = 0.0;
     int n = 0;
 
     for (std::size_t i = 0; i < best_n_indexed; i++) {
-        if (!sel_for_indexed[i]) {
+        if (!sel_for_indexed2[i]) {
             continue;
         }
-        double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
-        double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
+        double dx = xyzobs_px_indexed(i, 0) - xyzcal_px2(i, 0);
+        double dy = xyzobs_px_indexed(i, 1) - xyzcal_px2(i, 1);
         rmsd_x += dx * dx;
         rmsd_y += dy * dy;
-        rmsd_psi += delpsi(i, 0) * delpsi(i, 0);
+        rmsd_psi += delpsi2(i, 0) * delpsi2(i, 0);
         ++n;
     }
 
@@ -271,15 +331,15 @@ std::optional<IndexingResult> index_from_ssx_cells(
     // determine the boolean selection for the input data.
     std::vector<bool> boolean_selection(xyzobs_px_data.size() / 3, false);
     for (std::size_t i = 0; i < selection.size(); i++) {
-        if (sel_for_indexed[i]) {  // i.e. if indexed, and meets the delta_r filter
+        if (sel_for_indexed2[i]) {  // i.e. if indexed, and meets the delta_r filter
             boolean_selection[selection[i]] = true;
         }
     }
 
     // select on the reflection table.
-    refls.add_column(
+    refls2.add_column(
       "xyzobs.px.value", xyzobs_px_indexed.extent(0), 3, xyzobs_px_indexed_data);
-    ReflectionTable filtered = refls.select(sel_for_indexed);
+    ReflectionTable filtered = refls2.select(sel_for_indexed2);
 
     // Get the data arrays to return.
     delpsi_ = filtered.column<double>("delpsical.rad");
@@ -302,9 +362,11 @@ std::optional<IndexingResult> index_from_ssx_cells(
       xyzobs_px_filtered.data_handle() + xyzobs_px_filtered.size());
     std::vector<double> delpsi_vec(delpsi.data_handle(),
                                    delpsi.data_handle() + delpsi.size());
-
-    return IndexingResult(cells[max_index],
-                          A,
+    gemmi::UnitCell bc = xtal.get_unit_cell();
+    std::vector<double> best_constrained_cell = {bc.a, bc.b, bc.c, bc.alpha, bc.beta, bc.gamma};
+  
+    return IndexingResult(best_constrained_cell,
+                          xtal.get_A_matrix(),
                           std::move(miller_index_vec),
                           std::move(xyzobs_px_vec),
                           std::move(xyzcal_px_vec),
@@ -357,6 +419,7 @@ NB_MODULE(index, m) {
           nb::arg("xyzobs_px"),
           nb::arg("s0"),
           nb::arg("panel"),
+          nb::arg("space_group"),
           nb::arg("min_n_indexed"),
           nb::arg("outlier_algorithm") = OutlierAlgorithm::SauterPoon,
           "Assign miller indices to the best crystal, predict reflections and "

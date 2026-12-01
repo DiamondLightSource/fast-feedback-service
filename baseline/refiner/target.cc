@@ -68,9 +68,9 @@ Target::Target(Crystal &crystal,
       detectorparam(panel_),
       beamparam(beam, goniometer),
       calculator(orientationparam, cellparam, goniometer, beamparam, detectorparam) {
-    auto s1_ = obs.column<double>("s1");
-    const auto &s1 = s1_.value();
-    n_ref = s1.extent(0);
+    //auto s1_ = 
+    //const auto &s1 = s1_.value();
+    n_ref = obs.size();
     n_params = beamparam.get_params().size() + orientationparam.get_params().size()
                + cellparam.get_params().size() + detectorparam.get_params().size();
 };
