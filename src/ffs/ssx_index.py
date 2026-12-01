@@ -7,8 +7,8 @@ Usage: ./build/bin/ssx_index -r results_ffs.h5 -e imported.expt -c 79 79 38 90 9
 
 import argparse
 import json
-import os
 import logging
+import os
 import sys
 import time
 from dataclasses import dataclass
@@ -17,8 +17,8 @@ from pathlib import Path
 import gemmi
 import h5py
 import numpy as np
-from pydantic import BaseModel, NonNegativeInt
 import tabulate
+from pydantic import BaseModel, NonNegativeInt
 
 import ffs.index
 
@@ -30,10 +30,7 @@ DIALS_FILE_VERSION = 1
 logger = logging.getLogger("ssx_index")
 
 
-def setup_logger(
-    filename: str | None = None,
-    level: str | None = None
-) -> None:
+def setup_logger(filename: str | None = None, level: str | None = None) -> None:
     # Convert string to logging constant
     loglevel = getattr(logging, (level or "INFO").upper(), logging.INFO)
     logger.setLevel(loglevel)
@@ -547,8 +544,6 @@ def run(args=None):
         else:
             logger.info(f"No indexing solution for image {data_arrays.id_value + 1}")
 
-    
-
     # ideally would generate an indexed.expt type file...
     # ok say we have in imported.expt, need to add crystals to indexed images
     expts["crystal"] = output_aggregator.output_crystals_list
@@ -578,9 +573,16 @@ def run(args=None):
             # Only report on successfully indexed images
             if "RMSD_X" in data:
                 row = [f"{i}", f"{data['n_strong']}"]
-                row.extend([f"{data['n_indexed']}", f"{data['RMSD_X']:.3f}", f"{data['RMSD_Y']:.3f}", f"{data['RMSD_dPsi']:.5f}"])
+                row.extend(
+                    [
+                        f"{data['n_indexed']}",
+                        f"{data['RMSD_X']:.3f}",
+                        f"{data['RMSD_Y']:.3f}",
+                        f"{data['RMSD_dPsi']:.5f}",
+                    ]
+                )
                 rows.append(row)
-        logger.info("\n"+tabulate.tabulate(rows, headers=header))
+        logger.info("\n" + tabulate.tabulate(rows, headers=header))
 
     t2 = time.time()
     logger.info(
@@ -590,7 +592,9 @@ def run(args=None):
 
     # output in standard dials format so that can be understood by dials.
     if not output_aggregator.ids_output:
-        logger.info("No images successfully indexed, no reflection output will be written.")
+        logger.info(
+            "No images successfully indexed, no reflection output will be written."
+        )
     else:
         output_aggregator.write_table("indexed.refl")
     t3 = time.time()
