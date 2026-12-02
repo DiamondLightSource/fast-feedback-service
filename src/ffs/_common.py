@@ -43,7 +43,7 @@ def setup_rich_logging(level: str | None = None, filename: str | None = None):
 
     # Check if we're in a TTY (interactive) or not (k8s container)
     is_tty = sys.stdout.isatty()
-    not_tty_formatter = "%(message)s"
+    not_tty_formatter = logging.Formatter("%(message)s")
 
     if is_tty:
         console = RichHandler(
