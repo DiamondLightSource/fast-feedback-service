@@ -35,7 +35,7 @@ from ffs.stages import (
     reject_empty_path,
 )
 
-logger = logging.getLogger(__name__)
+logger=setup_rich_logging(level=os.getenv("LOG_LEVEL"))
 
 SUMMARY_FILENAME = "ffs_spotfind_index_integrate.json"
 
@@ -287,7 +287,6 @@ def run(args=None) -> int:
     Returns:
         int: Zero when all three stages succeeded
     """
-    setup_rich_logging()
 
     options = build_parser().parse_args(args)
     # argparse derives each dest from the flag, so these keys are the

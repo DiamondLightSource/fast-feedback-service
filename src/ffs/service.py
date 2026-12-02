@@ -30,8 +30,6 @@ from ffs._common import (
 )
 from ffs.ssx_index import GPUIndexer
 
-logger = logging.getLogger(__name__)
-logger.level = logging.DEBUG
 
 DEFAULT_QUEUE_NAME = os.getenv("FFS_QUEUE", "per_image_analysis.gpu")
 # How long to wait for the first file of a CBF template to appear, in seconds
@@ -368,7 +366,7 @@ class GPUPerImageAnalysis(CommonService):
     _spotfind_proc: subprocess.Popen | None = None
 
     def initializing(self):
-        setup_rich_logging()
+        setup_rich_logging(level=logging.DEBUG)
         # self.log.debug("Checking Node GPU capabilities")
         # TODO: Write node sanity checks
         workflows.recipe.wrap_subscribe(

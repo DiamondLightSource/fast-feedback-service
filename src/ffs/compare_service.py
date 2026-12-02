@@ -12,8 +12,6 @@ from workflows.services.common_service import CommonService
 
 from ffs._common import setup_rich_logging
 
-logger = logging.getLogger(__name__)
-logger.level = logging.DEBUG
 
 DEFAULT_QUEUE_NAME = "reduce.xray_centering.gpu.compare_results"
 
@@ -56,7 +54,7 @@ class XRCResultCompare(CommonService):
 
     def initializing(self):
         self._result: dict[int, Result] = {}
-        setup_rich_logging()
+        setup_rich_logging(level=logging.DEBUG)
         workflows.recipe.wrap_subscribe(
             self._transport,
             self._environment.get("queue") or DEFAULT_QUEUE_NAME,

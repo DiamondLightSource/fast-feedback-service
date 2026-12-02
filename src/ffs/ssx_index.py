@@ -19,6 +19,7 @@ import h5py
 import numpy as np
 import tabulate
 from pydantic import BaseModel, NonNegativeInt
+from ffs._common import setup_rich_logging
 
 import ffs.index
 
@@ -27,30 +28,7 @@ import ffs.index
 DIALS_FILE_TYPE = "dials_processed_data"
 DIALS_FILE_VERSION = 1
 
-logger = logging.getLogger("ssx_index")
-
-
-def setup_logger(filename: str | None = None, level: str | None = None) -> None:
-    # Convert string to logging constant
-    loglevel = getattr(logging, (level or "INFO").upper(), logging.INFO)
-    logger.setLevel(loglevel)
-
-    formatter = logging.Formatter(
-        "[%(asctime)s] [PID:%(process)d] "
-        "[%(levelname)s] [%(filename)s:%(lineno)d] %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
-
-    console = logging.StreamHandler(sys.stdout)
-    console.setLevel(loglevel)
-    console.setFormatter(formatter)
-    logger.addHandler(console)
-
-    if filename:
-        fh = logging.FileHandler(filename, mode="w", encoding="utf-8")
-        fh.setFormatter(formatter)
-        fh.setLevel(loglevel)
-        logger.addHandler(fh)
+logger=setup_rich_logging(level=os.getenv("LOG_LEVEL"), filename="ffs.ssx_index.log")
 
 
 @dataclass(slots=True)
@@ -372,8 +350,7 @@ def run(args=None):
 
     parsed = parser.parse_args(args)
 
-    setup_logger("ffs.ssx_index.log", level=os.getenv("LOG_LEVEL"))
-
+    
     min_spots = parsed.min_spots
     min_n_indexed = parsed.min_n_indexed
     outlier_algorithm = {

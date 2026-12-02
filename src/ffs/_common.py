@@ -26,32 +26,61 @@ class DeviceProbeFailed(ExecutableError):
     """The executable runs but cannot enumerate GPU devices. A node fault."""
 
 
-def setup_rich_logging(level=logging.DEBUG):
+def setup_rich_logging(level: str | None= None, filename: str | None = None):
     """Setup a rich-based logging output. Using for debug running."""
-    rootLogger = logging.getLogger()
+    loglevel = getattr(
+        logging,
+        (level or "INFO").upper(),
+        logging.INFO,
+    )
 
-    for handler in list(rootLogger.handlers):
-        # We want to replace the streamhandler
-        if isinstance(handler, logging.StreamHandler):
-            rootLogger.handlers.remove(handler)
-        # We also want to lower the output level, so pin this to the existing
-        handler.setLevel(rootLogger.level)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(loglevel)
+
+    # Remove existing handlers to avoid duplicate messages
+    for handler in list(root_logger.handlers):
+        root_logger.removeHandler(handler)
 
     # Check if we're in a TTY (interactive) or not (k8s container)
     is_tty = sys.stdout.isatty()
+    not_tty_formatter = "%(message)s"
 
     if is_tty:
-        # Interactive mode: use RichHandler with formatting
-        rootLogger.handlers.append(
-            RichHandler(level=level, log_time_format="[%Y-%m-%d %H:%M:%S]")
+        console = RichHandler(
+            rich_tracebacks=True,
+            show_time=True,
+            show_level=True,
+            show_path=False,
+            log_time_format="[%Y-%m-%d %H:%M:%S]",
+        )
+        console.setLevel(loglevel)
+        console.setFormatter(
+            logging.Formatter(
+                "[PID:%(process)d] "
+                "[%(filename)s:%(lineno)d] "
+                "%(message)s"
+            )
         )
     else:
         # Container mode: simple output for Graylog
-        handler = logging.StreamHandler(sys.stdout)
-        handler.setLevel(level)
-        # Simple format: just the message
-        handler.setFormatter(logging.Formatter("%(message)s"))
-        rootLogger.handlers.append(handler)
+        console = logging.StreamHandler(sys.stdout)
+        console.setLevel(loglevel)
+        console.setFormatter(not_tty_formatter)
+
+    root_logger.addHandler(console)
+
+    if is_tty and filename:
+        file_handler = logging.FileHandler(
+            filename,
+            mode="w",
+            encoding="utf-8",
+        )
+        file_handler.setLevel(loglevel)
+        file_handler.setFormatter(not_tty_formatter)
+
+        root_logger.addHandler(file_handler)
+
+    return root_logger
 
 
 def find_executable(env_var: str, name: str, probe: bool = True) -> Path:
