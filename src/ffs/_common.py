@@ -26,7 +26,7 @@ class DeviceProbeFailed(ExecutableError):
     """The executable runs but cannot enumerate GPU devices. A node fault."""
 
 
-def setup_rich_logging(level: str | None= None, filename: str | None = None):
+def setup_rich_logging(level: str | None = None, filename: str | None = None):
     """Setup a rich-based logging output. Using for debug running."""
     loglevel = getattr(
         logging,
@@ -55,11 +55,7 @@ def setup_rich_logging(level: str | None= None, filename: str | None = None):
         )
         console.setLevel(loglevel)
         console.setFormatter(
-            logging.Formatter(
-                "[PID:%(process)d] "
-                "[%(filename)s:%(lineno)d] "
-                "%(message)s"
-            )
+            logging.Formatter("[PID:%(process)d] [%(filename)s:%(lineno)d] %(message)s")
         )
     else:
         # Container mode: simple output for Graylog

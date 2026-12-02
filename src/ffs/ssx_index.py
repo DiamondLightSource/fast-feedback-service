@@ -7,7 +7,6 @@ Usage: ./build/bin/ssx_index -r results_ffs.h5 -e imported.expt -c 79 79 38 90 9
 
 import argparse
 import json
-import logging
 import os
 import sys
 import time
@@ -19,16 +18,16 @@ import h5py
 import numpy as np
 import tabulate
 from pydantic import BaseModel, NonNegativeInt
-from ffs._common import setup_rich_logging
 
 import ffs.index
+from ffs._common import setup_rich_logging
 
 # Root attributes DIALS (>= 3.31) requires before it will read a reflection
 # file; the same values dx2 writes (dials/util/table_as_hdf5_file.py).
 DIALS_FILE_TYPE = "dials_processed_data"
 DIALS_FILE_VERSION = 1
 
-logger=setup_rich_logging(level=os.getenv("LOG_LEVEL"), filename="ffs.ssx_index.log")
+logger = setup_rich_logging(level=os.getenv("LOG_LEVEL"), filename="ffs.ssx_index.log")
 
 
 @dataclass(slots=True)
@@ -350,7 +349,6 @@ def run(args=None):
 
     parsed = parser.parse_args(args)
 
-    
     min_spots = parsed.min_spots
     min_n_indexed = parsed.min_n_indexed
     outlier_algorithm = {

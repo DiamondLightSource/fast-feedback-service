@@ -9,7 +9,6 @@ fixed names in a working directory.
 from __future__ import annotations
 
 import argparse
-import logging
 import os
 import sys
 from pathlib import Path
@@ -35,7 +34,7 @@ from ffs.stages import (
     reject_empty_path,
 )
 
-logger=setup_rich_logging(level=os.getenv("LOG_LEVEL"))
+logger = setup_rich_logging(level=os.getenv("LOG_LEVEL"))
 
 SUMMARY_FILENAME = "ffs_spotfind_index_integrate.json"
 

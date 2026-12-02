@@ -12,7 +12,6 @@ from workflows.services.common_service import CommonService
 
 from ffs._common import setup_rich_logging
 
-
 DEFAULT_QUEUE_NAME = "reduce.xray_centering.gpu.compare_results"
 
 

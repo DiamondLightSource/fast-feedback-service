@@ -30,7 +30,6 @@ from ffs._common import (
 )
 from ffs.ssx_index import GPUIndexer
 
-
 DEFAULT_QUEUE_NAME = os.getenv("FFS_QUEUE", "per_image_analysis.gpu")
 # How long to wait for the first file of a CBF template to appear, in seconds
 CBF_FIRST_FILE_TIMEOUT = 60.0

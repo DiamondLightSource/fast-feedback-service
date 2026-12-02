@@ -8,7 +8,6 @@ the baseline indexer and the GPU integrator.
 from __future__ import annotations
 
 import argparse
-import logging
 import os
 import sys
 
@@ -25,7 +24,7 @@ from ffs.stages import (
     build_integrator_command,
 )
 
-logger=setup_rich_logging(level=os.getenv("LOG_LEVEL"))
+logger = setup_rich_logging(level=os.getenv("LOG_LEVEL"))
 
 SUMMARY_FILENAME = "ffs_index_integrate.json"
 
