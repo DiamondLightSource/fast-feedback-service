@@ -1,5 +1,4 @@
 #include <dx2/crystal.hpp>
-#include <dx2/goniometer.hpp>
 #include <dx2/reflection.hpp>
 
 #include "beam_parameterisation.cc"
@@ -12,9 +11,9 @@ using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
 
-class GradientsCalculator {
+class StillsGradientsCalculator {
   public:
-    GradientsCalculator(OrientationParameterisation &uparam,
+    StillsGradientsCalculator(OrientationParameterisation &uparam,
                         CellParameterisation &bparam);
     std::vector<std::vector<double>> get_gradients(const ReflectionTable &obs) const;
 
@@ -23,12 +22,12 @@ class GradientsCalculator {
     CellParameterisation bparam;
 };
 
-GradientsCalculator::GradientsCalculator(OrientationParameterisation &uparam,
+StillsGradientsCalculator::StillsGradientsCalculator(OrientationParameterisation &uparam,
                                          CellParameterisation &bparam)
     : uparam(uparam),
       bparam(bparam) {};
 
-std::vector<std::vector<double>> GradientsCalculator::get_gradients(
+std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
   const ReflectionTable &obs, const Vector3d& s0, const Panel& panel) const {
     auto delpsi_ = obs.column<double>("delpsical.rad");
     const auto &delpsi = delpsi_.value();

@@ -5,7 +5,6 @@
 #include <dx2/crystal.hpp>
 #include <dx2/detector.hpp>
 #include <dx2/experiment.hpp>
-#include <dx2/goniometer.hpp>
 #include <dx2/reflection.hpp>
 #include <iostream>
 
@@ -23,9 +22,8 @@ using Eigen::Vector3i;
 class SSXTarget {
   public:
     SSXTarget(Crystal &crystal,
-           const Goniometer &goniometer,
-           MonochromaticBeam &beam,
-           Panel &panel,
+           const MonochromaticBeam &beam,
+           const Panel &panel,
            ReflectionTable &obs);
     std::vector<std::vector<double>> gradients() const;
     std::vector<double> residuals(std::vector<double> x);
@@ -33,20 +31,15 @@ class SSXTarget {
     int nparams() const;
     CellParameterisation cell_parameterisation() const;
     OrientationParameterisation orientation_parameterisation() const;
-    //DetectorParameterisation detector_parameterisation() const;
-    //BeamParameterisation beam_parameterisation() const;
     std::vector<double> rmsds() const;
 
   private:
     Crystal crystal;
-    Goniometer goniometer;
     MonochromaticBeam beam;
     Panel &panel_;
     ReflectionTable &obs;
     CellParameterisation cellparam;
     OrientationParameterisation orientationparam;
-    //DetectorParameterisation detectorparam;
-    //BeamParameterisation beamparam;
     SSXGradientsCalculator calculator;
     int n_ref;
     int n_params;
@@ -54,20 +47,16 @@ class SSXTarget {
 };
 
 SSXTarget::SSXTarget(Crystal &crystal,
-               const Goniometer &goniometer,
-               MonochromaticBeam &beam,
-               Panel &panel,
+               const MonochromaticBeam &beam,
+               const Panel &panel,
                ReflectionTable &obs)
     : crystal(crystal),
-      goniometer(goniometer),
       beam(beam),
       panel_(panel),
       obs(obs),
       cellparam(crystal),
       orientationparam(crystal),
-      //detectorparam(panel_),
-      //beamparam(beam, goniometer),
-      calculator(orientationparam, cellparam, goniometer, beamparam, detectorparam) {
+      calculator(orientationparam, cellparam, beamparam, detectorparam) {
     //auto s1_ = 
     //const auto &s1 = s1_.value();
     n_ref = obs.size();
