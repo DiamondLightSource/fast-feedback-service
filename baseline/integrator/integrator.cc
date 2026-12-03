@@ -14,7 +14,7 @@
 #include <dx2/experiment.hpp>
 #include <dx2/experiment_list.hpp>
 #include <dx2/goniometer.hpp>
-#include <dx2/h5/h5read_processed.hpp>
+#include <dx2/h5/h5read.hpp>
 #include <dx2/reflection.hpp>
 #include <experimental/mdspan>
 #include <filesystem>
