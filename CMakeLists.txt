@@ -1,6 +1,7 @@
-cmake_minimum_required(VERSION 3.20...3.30)
+cmake_minimum_required(VERSION 3.28...3.30)
 # Constraints on minimum version:
 # - h5read: FindHDF5 only creates interface targets on 3.20+
+# - dx2: declares 3.28 itself
 
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules")
 
@@ -204,6 +205,19 @@ if(EXISTS ${dx2_SOURCE_DIR}/CMakeLists.txt)
     # afterwards so the setting does not reach the fetched dependencies.
     set(_ffs_build_shared_libs ${BUILD_SHARED_LIBS})
     set(BUILD_SHARED_LIBS OFF)
+
+    # dx2 compiles bitshuffle into itself, and bitshuffle picks its SIMD
+    # kernels from the compiler's predefined macros: without a flag an
+    # x86-64 build gets SSE2 only. AVX2 is the floor for every x86-64 host
+    # the service runs on. aarch64 has NEON on by default and rejects the
+    # flag, so it is left empty there.
+    if(NOT DEFINED DX2_BITSHUFFLE_SIMD_FLAGS)
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+            set(DX2_BITSHUFFLE_SIMD_FLAGS "-mavx2" CACHE STRING
+                "Extra compile flags for the bitshuffle core built into dx2")
+        endif()
+    endif()
+
     add_subdirectory(${dx2_SOURCE_DIR})
     set(BUILD_SHARED_LIBS ${_ffs_build_shared_libs})
     unset(_ffs_build_shared_libs)
