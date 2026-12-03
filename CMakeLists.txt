@@ -218,6 +218,12 @@ if(EXISTS ${dx2_SOURCE_DIR}/CMakeLists.txt)
         endif()
     endif()
 
+    # dx2 builds its tests only when it is the top-level project. They
+    # run here as well because this build differs from the one dx2 tests
+    # itself: static, with AVX2 bitshuffle kernels and this environment's
+    # HDF5 and LZ4.
+    set(DX2_BUILD_TESTS ON)
+
     add_subdirectory(${dx2_SOURCE_DIR})
     set(BUILD_SHARED_LIBS ${_ffs_build_shared_libs})
     unset(_ffs_build_shared_libs)
