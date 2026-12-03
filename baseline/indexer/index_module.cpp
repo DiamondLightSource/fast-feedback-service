@@ -140,7 +140,7 @@ void refine_ssx_crystal(Crystal &crystal,
     std::chrono::duration<double> elapsed_time_refine =
       std::chrono::system_clock::now() - t4;
     //auto flags_ = obs.column<uint64_t>("flags");
-    int n_refl = obse.size();
+    int n_refl = obs.size();
     //logger.debug("Time for refinement: {:.5f}s", elapsed_time_refine.count());
     logger.info("rmsds(X,Y,Psi) {:.5f} {:.5f} {:.5f} on {} reflections", rmsd[0], rmsd[1], rmsd[2], n_refl);  
 }
@@ -229,7 +229,6 @@ std::optional<IndexingResult> index_from_ssx_cells(
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 0));
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 1));
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 2));
-        xyzobs_mm
     }
     mdspan_type<double> xyzobs_px_indexed = mdspan_type<double>(
       xyzobs_px_indexed_data.data(), xyzobs_px_indexed_data.size() / 3, 3);
@@ -238,9 +237,9 @@ std::optional<IndexingResult> index_from_ssx_cells(
     ReflectionTable refls;
     refls.add_column(
       "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
-    refls.add_column(
+    /*refls.add_column(
         "xyzobs.mm.value"
-    )
+    )*/
     simple_still_reflection_predictor(s0, A, panel, refls);
 
     auto delpsi_ = refls.column<double>("delpsical.rad");
@@ -264,12 +263,12 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     MonochromaticBeam beam = MonochromaticBeam(s0);
 
-    refine_ssx_crystal(crystals[max_index], filtered_refls, gonio, beam, panel);
+    refine_ssx_crystal(crystals[max_index], filtered_refls, beam, panel);
 
     // Constrain cell after outlier rejection
 
     Crystal xtal = Crystal(crystals[max_index].get_A_matrix(), *gemmi::find_spacegroup_by_name(space_group));
-    xtal.apply_lattice_constraints();
+    //xtal.apply_lattice_constraints();
 
     // Now predict (generates xyzcal.px and delpsi).
     ReflectionTable refls2;
@@ -365,7 +364,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
     gemmi::UnitCell bc = xtal.get_unit_cell();
     std::vector<double> best_constrained_cell = {bc.a, bc.b, bc.c, bc.alpha, bc.beta, bc.gamma};
   
-    return IndexingResult(best_constrained_cell,
+    return IndexingResult{best_constrained_cell,
                           xtal.get_A_matrix(),
                           std::move(miller_index_vec),
                           std::move(xyzobs_px_vec),
@@ -373,7 +372,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
                           std::move(s1_vec),
                           std::move(delpsi_vec),
                           rmsds,
-                          std::move(boolean_selection));
+                          std::move(boolean_selection)};
 }
 
 NB_MODULE(index, m) {

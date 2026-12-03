@@ -18,6 +18,48 @@
 struct RefineFunctor {
     Target &target;
 
+    explicit RefineFunctor(Target& t) : target(t) {}
+
+    int operator()(const Eigen::VectorXd &x, Eigen::VectorXd &fvec) {
+        // x has dimensions of the number of parameters (i.e. nx1)
+        // fvec has dimensions of the number of observations i.e. mx1)
+        // i.e. fvec is what DIALS would call the residuals vector.
+        std::vector<double> x_vector(target.nparams());
+        for (int i = 0; i < target.nparams(); ++i) {
+            x_vector[i] = x(i);
+        }
+        std::vector<double> resids =
+          target.residuals(x_vector);  // This call does some recalculation.
+        std::vector<double> rmsds = target.rmsds();
+        double xyrmsd = std::sqrt(std::pow(rmsds[0], 2) + std::pow(rmsds[1], 2));
+        fvec = Eigen::Map<const Eigen::VectorXd>(resids.data(), resids.size());
+        return 0;
+    }
+
+    int df(const Eigen::VectorXd &x, Eigen::MatrixXd &fjac) const {
+        // x has dimensions of the number of parameters (i.e. nx1)
+        // fjac has dimensions m x n i.e. the gradients vector with respect to
+        // parameter i will be set in the column fjac(i,:).
+        std::vector<std::vector<double>> gradients = target.gradients();
+        for (int i = 0; i < gradients.size(); ++i) {
+            fjac.col(i) = Eigen::Map<const Eigen::VectorXd>(gradients[i].data(),
+                                                            gradients[i].size());
+        }
+        return 0;
+    }
+
+    int inputs() const {
+        return target.nparams();
+    }  // inputs is the dimension of x.
+    int values() const {
+        return 3 * target.nref();
+    }  // values is the number of residuals, (x,y,z for each refl here).
+};
+
+struct SSXRefineFunctor {
+    SSXTarget &target;
+    explicit SSXRefineFunctor(SSXTarget& t) : target(t) {}
+
     int operator()(const Eigen::VectorXd &x, Eigen::VectorXd &fvec) {
         // x has dimensions of the number of parameters (i.e. nx1)
         // fvec has dimensions of the number of observations i.e. mx1)
@@ -111,8 +153,8 @@ Vector3d refine_ssx_indexing_candidate(Crystal &crystal,
     std::copy(uparams.begin(), uparams.end(), x.data());
     std::copy(cellparams.begin(), cellparams.end(), x.data() + 3);
 
-    RefineFunctor minimiser(target);
-    Eigen::LevenbergMarquardt<RefineFunctor, double> levenbergMarquardt(minimiser);
+    SSXRefineFunctor minimiser(target);
+    Eigen::LevenbergMarquardt<SSXRefineFunctor, double> levenbergMarquardt(minimiser);
 
     levenbergMarquardt.parameters.ftol = 1e-6;
     levenbergMarquardt.parameters.xtol = 1e-6;
@@ -122,7 +164,7 @@ Vector3d refine_ssx_indexing_candidate(Crystal &crystal,
     levenbergMarquardt.minimize(xmin);
 
     std::vector<double> rmsds = target.rmsds();
-    Vector3d rmsd_values = {rmsds[0], rmsds[1], rmsds[2];}
+    Vector3d rmsd_values = {rmsds[0], rmsds[1], rmsds[2]};
     // Update the crystal model. The beam and detector models have already been
     // updated during the refinement
     crystal.set_A_matrix(target.orientation_parameterisation().get_state()

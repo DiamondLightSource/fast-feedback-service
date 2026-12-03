@@ -149,11 +149,11 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
 
     auto delpsi_ = obs.column<double>("delpsical.rad");
     const auto &delpsi = delpsi_.value();
-    int n_ref = delpsi.extent(0);
+    //int n_ref = delpsi.extent(0);
     // assume one panel detector for now
     // Some templating to handle multi-panel/single panel detectors? will need a function to pass in a panel array
     // and return D array.
-    std::vector<Matrix3d> D = panel.get_d_matrix().inverse();
+    Matrix3d D = panel.get_d_matrix().inverse();
 
     std::vector<double> w_inv(n_ref);
     std::vector<double> uw_inv(n_ref);
@@ -194,8 +194,7 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
                     geom[k].e1,
                     geom[k].q);
 
-            Vector3d drde_dedp =
-                dr_de1 * de1_this;
+            Vector3d drde_dedp = dr_de1 * de1_this;
             Vector3d dpv =
                 D *
                 (

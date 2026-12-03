@@ -11,7 +11,7 @@
 #include "beam_parameterisation.cc"
 #include "cell_parameterisation.cc"
 #include "detector_parameterisation.cc"
-#include "gradients_calculator.cc"
+#include "ssx_gradients_calculator.cc"
 #include "orientation_parameterisation.cc"
 #include "stills_predictor.cc"
 
@@ -35,12 +35,12 @@ class SSXTarget {
 
   private:
     Crystal crystal;
-    MonochromaticBeam beam;
-    Panel &panel_;
+    const MonochromaticBeam& beam;
+    const Panel &panel_;
     ReflectionTable &obs;
     CellParameterisation cellparam;
     OrientationParameterisation orientationparam;
-    SSXGradientsCalculator calculator;
+    StillsGradientsCalculator calculator;
     int n_ref;
     int n_params;
     std::vector<double> rmsds_ = {0.0, 0.0, 0.0};

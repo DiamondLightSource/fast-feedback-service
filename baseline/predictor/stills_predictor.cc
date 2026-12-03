@@ -1,3 +1,4 @@
+#pragma once
 #include <Eigen/Dense>
 #include <cmath>
 #include <dx2/detector.hpp>

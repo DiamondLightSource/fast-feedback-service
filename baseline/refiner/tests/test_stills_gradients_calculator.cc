@@ -54,6 +54,12 @@ TEST(BaselineIndexer, stills_gradients_calculator_test) {
     orientation_parameterisation.set_params(new_orient_params);
     // For cell, params are already non-zero.
     
+    //std::vector<double> p1 = orientation_parameterisation.get_params();
+    //std::cout << p1[0] << " " << p1[1] << " " <<p1[2] << std::endl;
+
+    //std::vector<double> p2 = cell_parameterisation.get_params();
+    //std::cout << p2[0] << " " << p2[1] << " " <<p2[2] << " " << p2[3] << " " << p2[4] << " " <<p2[5] << std::endl;
+
     StillsGradientsCalculator calculator(orientation_parameterisation,
                                    cell_parameterisation);
 
@@ -73,20 +79,16 @@ TEST(BaselineIndexer, stills_gradients_calculator_test) {
 
     table.add_column("miller_index", 2, 3, miller_index);
     table.add_column("s1", 2, 3, s1);
-    table.add_column("delpsical.rad", 2, 3, delpsi);
+    table.add_column("delpsical.rad", 2, 1, delpsi);
     // Order of gradients here - orientation, cell, 
     std::vector<std::vector<double>> gradients = calculator.get_gradients(
         table, beam.get_s0(), panel);
 
+
     std::vector<std::vector<double>> expected_orientation_gradients;
-    expected_orientation_gradients.push_back({-0.03879747213587703,
-                                              0.0869349456212235,
-                                              -0.00043923822655963444,
-                                              -0.04907813440039554,
-                                              0.09037477286308339,
-                                              -0.0005085207679797436}); //P1: X,Y,PHI,X,Y,PHI
-    expected_orientation_gradients.push_back({0.017534905339673494 -0.042013789522906936 -0.0008973431362300236 0.027205185499932623 -0.05285461794948031 -0.000859929529049468}); //P2: X,Y,PHI,X,Y,PHI
-    expected_orientation_gradients.push_back({0.08739309415113904 -0.19824410216454272 1.571699051213086e-05 0.1097021138828722 -0.2047168519090209 1.616918162928048e-05}); //P3: X,Y,PHI,X,Y,PHI
+    expected_orientation_gradients.push_back({-0.03879747213587703, -0.04907813440039554, 0.0869349456212235, 0.09037477286308339, -0.00043923822655963444, -0.0005085207679797436}); //P1: X0,X1,Y0,Y1,PHI0,PHI1
+    expected_orientation_gradients.push_back({0.017534905339673494, 0.027205185499932623, -0.042013789522906936, -0.05285461794948031, -0.0008973431362300236, -0.000859929529049468}); //P2: X0,X1,Y0,Y1,PHI0,PHI1
+    expected_orientation_gradients.push_back({0.08739309415113904, 0.1097021138828722, -0.19824410216454272, -0.2047168519090209, 1.571699051213086e-05, 1.616918162928048e-05}); //P3: X0,X1,Y0,Y1,PHI0,PHI1
     int offset = 0;
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < gradients[i + offset].size(); ++j) {
@@ -95,12 +97,14 @@ TEST(BaselineIndexer, stills_gradients_calculator_test) {
         }
     }
     std::vector<std::vector<double>> expected_cell_gradients;
-    expected_cell_gradients.push_back({0.005646144535074119 -0.0019159090846379181 3.8181529561707324e-05 0.0060155631884764825 -0.0013181357470549429 3.725104541865601e-05});
-    expected_cell_gradients.push_back({0.12130498112852056 0.2537803310175336 -7.000620091407717e-05 0.16165256174692186 0.3263646201842727 -0.00015774947714943305});
-    expected_cell_gradients.push_back({1.5986943461352294 0.26348448211997205 -0.00319507580493742 1.708040185991617 0.34940825023617866 -0.0031142185969025155});
-    expected_cell_gradients.push_back({0.036067170410781946 0.06935645493112676 -2.4037383358110216e-06 0.04196973779055211 0.078728595901985 -2.1722123621239584e-05});
-    expected_cell_gradients.push_back({0.16615938350508835 0.03295665102219073 -0.00017458261881909647 0.17626311403778142 0.043749144914592246 -0.00017064865642514433});
-    expected_cell_gradients.push_back({1.0942168060391972 0.38488023837468516 -0.0020828485977891415 1.3230904672256258 0.5100114163244898 -0.002355478915744269});
+    expected_cell_gradients.push_back({0.005646144535074119, 0.0060155631884764825, -0.0019159090846379181, -0.0013181357470549429, 3.8181529561707324e-05, 3.725104541865601e-05});
+    expected_cell_gradients.push_back({0.12130498112852056, 0.16165256174692186, 0.2537803310175336, 0.3263646201842727, -7.000620091407717e-05, -0.00015774947714943305});
+    expected_cell_gradients.push_back({1.5986943461352294, 1.708040185991617, 0.26348448211997205, 0.34940825023617866, -0.00319507580493742, -0.0031142185969025155});
+    expected_cell_gradients.push_back({0.036067170410781946, 0.04196973779055211, 0.06935645493112676, 0.078728595901985, -2.4037383358110216e-06, -2.1722123621239584e-05});
+    expected_cell_gradients.push_back({0.16615938350508835, 0.17626311403778142, 0.03295665102219073, 0.043749144914592246, -0.00017458261881909647, -0.00017064865642514433});
+    expected_cell_gradients.push_back({1.0942168060391972, 1.3230904672256258, 0.38488023837468516, 0.5100114163244898, -0.0020828485977891415, -0.002355478915744269});
+
+
     offset = 3;
     for (int i = 0; i < 6; ++i) {
         for (int j = 0; j < gradients[i + offset].size(); ++j) {
