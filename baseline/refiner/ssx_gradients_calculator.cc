@@ -11,6 +11,37 @@ using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
 
+struct ReflectionGeometry {
+    Vector3d q;
+    Vector3d q0;
+    Vector3d r;
+
+    Vector3d e1;
+    Vector3d c0;
+    Vector3d s0u;
+
+    double q_scalar;
+    double qq;
+
+    double q0_cross_s0u_norm;
+    double wavelength;
+};
+
+inline Vector3d de1_dp(const Vector3d& e1,
+                       const Vector3d& dv,
+                       double q0_cross_s0u_norm) {
+
+    return (dv - e1 * (e1.dot(dv)))
+         / q0_cross_s0u_norm;
+}
+
+Vector3d dRq_de_times_de(
+    const Vector3d& q,
+    const Vector3d& axis,
+    double angle,
+    const Vector3d& de);
+
+
 class StillsGradientsCalculator {
   public:
     StillsGradientsCalculator(OrientationParameterisation &uparam,
@@ -29,6 +60,97 @@ StillsGradientsCalculator::StillsGradientsCalculator(OrientationParameterisation
 
 std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
   const ReflectionTable &obs, const Vector3d& s0, const Panel& panel) const {
+
+    std::size_t n_ref = obs.size();
+    std::vector<ReflectionGeometry> geom(n_ref);
+
+    Matrix3d B = bparam.get_state();
+    Matrix3d U = uparam.get_state();
+    Matrix3d UB = U * B;
+
+    auto hkl_ = obs.column<int>("miller_index");
+    const auto &hkl = hkl_.value();
+    auto s1_ = obs.column<double>("s1");
+    const auto &s1 = s1_.value();
+    Vector3d s0u = s0.normalized();
+    double s0_norm = s0.norm();
+
+    for (int i = 0; i < n_ref; ++i) {
+
+        Vector3d hkl_i{
+            static_cast<double>(hkl(i,0)),
+            static_cast<double>(hkl(i,1)),
+            static_cast<double>(hkl(i,2))
+        };
+
+        Vector3d q = UB * hkl_i;
+        double q_scalar = q.norm();
+        Vector3d q0 = q / q_scalar;
+        Vector3d cross = q0.cross(s0u);
+        double cross_norm = cross.norm();
+        Vector3d e1 = cross / cross_norm;
+        Vector3d c0 = s0u.cross(e1).normalized();
+        Eigen::Map<const Vector3d> s1_i(&s1(i,0));
+
+        Vector3d r = s1_i - s0;
+        geom[i] = {
+            q,
+            q0,
+            r,
+            e1,
+            c0,
+            s0u,
+            q_scalar,
+            q_scalar*q_scalar,
+            cross_norm,
+            1.0/s0_norm
+        };
+    }
+
+    // orientation derivs
+    Vector3d dq =
+    ds_dp_j * (B * hkl_k);
+
+    Vector3d dr =
+        unit_rotate_around_origin(
+            dq,
+            geom[k].e1,
+            deltaPsi);
+
+        
+    double dDeltaPsi = -(dr.dot(s1_k)) / ((geom[k].e1.cross(geom[k].r)).dot(s0));
+
+    double q_dot_dq =
+    geom[k].q.dot(dq);
+
+    Vector3d dq0 = (
+            geom[k].q_scalar * dq
+            - q_dot_dq * geom[k].q0
+        )
+        /
+        geom[k].qq;
+
+    Vector3d de1_this = de1_dp(
+            geom[k].e1,
+            dq0.cross(geom[k].s0u),
+            geom[k].q0_cross_s0u_norm);
+    
+    Vector3d drde_dedp =
+        dRq_de_times_de(
+            geom[k].q,
+            geom[k].e1,
+            deltaPsi,
+            de1_this);
+
+    Vector3d dpv =
+        D[k] *
+        (
+            dr
+            + geom[k].e1.cross(geom[k].r) * dDeltaPsi
+            + drde_dedp
+        );
+
+
     auto delpsi_ = obs.column<double>("delpsical.rad");
     const auto &delpsi = delpsi_.value();
     int n_ref = delpsi.extent(0);
