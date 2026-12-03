@@ -28,24 +28,34 @@ class DeviceProbeFailed(ExecutableError):
 
 def setup_rich_logging(level: str | None = None, filename: str | None = None):
     """Setup a rich-based logging output. Using for debug running."""
+
+    # When used in a service, occurs after initialize_logging in
+    # https://github.com/DiamondLightSource/python-workflows/blob/main/src/workflows/services/common_service.py
+
     loglevel = getattr(
         logging,
         (level or "INFO").upper(),
         logging.INFO,
     )
 
-    root_logger = logging.getLogger()
-    root_logger.setLevel(loglevel)
+    rootLogger = logging.getLogger()
+    rootLogger.setLevel(loglevel)
 
-    # Remove existing handlers to avoid duplicate messages
-    for handler in list(root_logger.handlers):
-        root_logger.removeHandler(handler)
+    # Replace console/file stream handlers while preserving any
+    # non-stream handlers such as the workflows CallbackHandler.
+    for handler in list(rootLogger.handlers):
+        # We want to replace the streamhandlers
+        if isinstance(handler, logging.StreamHandler):
+            rootLogger.removeHandler(handler)
 
     # Check if we're in a TTY (interactive) or not (k8s container)
     is_tty = sys.stdout.isatty()
+
+    # For non-interactive, simple format: just the message
     not_tty_formatter = logging.Formatter("%(message)s")
 
     if is_tty:
+        # Interactive mode: use RichHandler with formatting
         console = RichHandler(
             rich_tracebacks=True,
             show_time=True,
@@ -63,9 +73,9 @@ def setup_rich_logging(level: str | None = None, filename: str | None = None):
         console.setLevel(loglevel)
         console.setFormatter(not_tty_formatter)
 
-    root_logger.addHandler(console)
+    rootLogger.addHandler(console)
 
-    if is_tty and filename:
+    if filename:
         file_handler = logging.FileHandler(
             filename,
             mode="w",
@@ -73,10 +83,9 @@ def setup_rich_logging(level: str | None = None, filename: str | None = None):
         )
         file_handler.setLevel(loglevel)
         file_handler.setFormatter(not_tty_formatter)
+        rootLogger.addHandler(file_handler)
 
-        root_logger.addHandler(file_handler)
-
-    return root_logger
+    return rootLogger
 
 
 def find_executable(env_var: str, name: str, probe: bool = True) -> Path:
