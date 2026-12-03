@@ -13,6 +13,7 @@
 #include "detector_parameterisation.cc"
 #include "orientation_parameterisation.cc"
 #include "target.cc"
+#include "stills_target.cc"
 
 struct RefineFunctor {
     Target &target;
@@ -93,4 +94,38 @@ double refine_indexing_candidate(Crystal &crystal,
     panel.update(target.detector_parameterisation().get_state());
     beam.set_s0(target.beam_parameterisation().get_state());
     return xyrmsd;
+}
+
+
+Vector3d refine_ssx_indexing_candidate(Crystal &crystal,
+                                 MonochromaticBeam &beam,
+                                 Panel &panel,
+                                 ReflectionTable &sel_obs) {
+    SSXTarget target(crystal, beam, panel, sel_obs);
+    Eigen::VectorXd x(target.nparams());
+    OrientationParameterisation u_param = target.orientation_parameterisation();
+    std::vector<double> uparams = u_param.get_params();
+    CellParameterisation cell_param = target.cell_parameterisation();
+    std::vector<double> cellparams = cell_param.get_params();
+
+    std::copy(uparams.begin(), uparams.end(), x.data());
+    std::copy(cellparams.begin(), cellparams.end(), x.data() + 3);
+
+    RefineFunctor minimiser(target);
+    Eigen::LevenbergMarquardt<RefineFunctor, double> levenbergMarquardt(minimiser);
+
+    levenbergMarquardt.parameters.ftol = 1e-6;
+    levenbergMarquardt.parameters.xtol = 1e-6;
+    levenbergMarquardt.parameters.maxfev = 10;  // Max iterations
+
+    Eigen::VectorXd xmin = x;  // initialize
+    levenbergMarquardt.minimize(xmin);
+
+    std::vector<double> rmsds = target.rmsds();
+    Vector3d rmsd_values = {rmsds[0], rmsds[1], rmsds[2];}
+    // Update the crystal model. The beam and detector models have already been
+    // updated during the refinement
+    crystal.set_A_matrix(target.orientation_parameterisation().get_state()
+                         * target.cell_parameterisation().get_state());
+    return rmsd_values;
 }

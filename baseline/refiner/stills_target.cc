@@ -56,9 +56,7 @@ SSXTarget::SSXTarget(Crystal &crystal,
       obs(obs),
       cellparam(crystal),
       orientationparam(crystal),
-      calculator(orientationparam, cellparam, beamparam, detectorparam) {
-    //auto s1_ = 
-    //const auto &s1 = s1_.value();
+      calculator(orientationparam, cellparam) {
     n_ref = obs.size();
     n_params = orientationparam.get_params().size() + cellparam.get_params().size();
 };
@@ -83,13 +81,6 @@ OrientationParameterisation SSXTarget::orientation_parameterisation() const {
     return orientationparam;
 }
 
-/*DetectorParameterisation SSXTarget::detector_parameterisation() const {
-    return detectorparam;
-}
-
-BeamParameterisation SSXTarget::beam_parameterisation() const {
-    return beamparam;
-}*/
 
 std::vector<double> SSXTarget::residuals(std::vector<double> x) {
     std::vector<double> U_params = {x[0], x[1], x[2]};
@@ -131,5 +122,5 @@ std::vector<double> SSXTarget::residuals(std::vector<double> x) {
 }
 
 std::vector<std::vector<double>> SSXTarget::gradients() const {
-    return calculator.get_gradients(obs);
+    return calculator.get_gradients(obs, beam.get_s0(), panel_);
 }

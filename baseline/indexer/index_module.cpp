@@ -132,18 +132,17 @@ std::vector<bool> sauter_poon_outlier_rejection(
 
 void refine_ssx_crystal(Crystal &crystal,
                     ReflectionTable &obs,
-                    Goniometer gonio,
                     MonochromaticBeam &beam,
                     Panel &panel){
     auto t4 = std::chrono::system_clock::now();
     // obs needs  xyzobs.mm.value, xyzcal.mm"
-    double xyrmsd = refine_indexing_candidate(crystal, gonio, beam, panel, obs);
+    Vector3d rmsd = refine_ssx_indexing_candidate(crystal, beam, panel, obs);
     std::chrono::duration<double> elapsed_time_refine =
       std::chrono::system_clock::now() - t4;
-    auto flags_ = obs.column<uint64_t>("flags");
-    int n_refl = flags_.value().extent(0);
+    //auto flags_ = obs.column<uint64_t>("flags");
+    int n_refl = obse.size();
     //logger.debug("Time for refinement: {:.5f}s", elapsed_time_refine.count());
-    logger.info("rmsd_xy {:.5f} on {} reflections", xyrmsd, n_refl);  
+    logger.info("rmsds(X,Y,Psi) {:.5f} {:.5f} {:.5f} on {} reflections", rmsd[0], rmsd[1], rmsd[2], n_refl);  
 }
 
 std::optional<IndexingResult> index_from_ssx_cells(
@@ -264,11 +263,12 @@ std::optional<IndexingResult> index_from_ssx_cells(
     ReflectionTable filtered_refls = refls.select(sel_for_indexed);
 
     MonochromaticBeam beam = MonochromaticBeam(s0);
-    Goniometer gonio = Goniometer();
+
     refine_ssx_crystal(crystals[max_index], filtered_refls, gonio, beam, panel);
 
     // Constrain cell after outlier rejection
-    Crystal xtal = Crystal(A, *gemmi::find_spacegroup_by_name(space_group));
+
+    Crystal xtal = Crystal(crystals[max_index].get_A_matrix(), *gemmi::find_spacegroup_by_name(space_group));
     xtal.apply_lattice_constraints();
 
     // Now predict (generates xyzcal.px and delpsi).
