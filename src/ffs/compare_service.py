@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import subprocess
 import time
 from pathlib import Path
@@ -11,9 +10,6 @@ from pydantic import BaseModel, ValidationError
 from workflows.services.common_service import CommonService
 
 from ffs._common import setup_rich_logging
-
-logger = logging.getLogger(__name__)
-logger.level = logging.DEBUG
 
 DEFAULT_QUEUE_NAME = "reduce.xray_centering.gpu.compare_results"
 
