@@ -30,9 +30,6 @@ from ffs._common import (
 )
 from ffs.ssx_index import GPUIndexer
 
-logger = logging.getLogger(__name__)
-logger.level = logging.DEBUG
-
 DEFAULT_QUEUE_NAME = os.getenv("FFS_QUEUE", "per_image_analysis.gpu")
 # How long to wait for the first file of a CBF template to appear, in seconds
 CBF_FIRST_FILE_TIMEOUT = 60.0
@@ -654,7 +651,6 @@ class GPUPerImageAnalysis(CommonService):
                 if self.output_for_index:
                     xyzobs_px = np.array(data["spot_centers"])
                     indexing_result = self.indexer.index(xyzobs_px)
-                    self.log.info(indexing_result.model_dump_json(indent=2))
                     result = indexing_result.model_dump()
                     data.update(result)
                     del data["spot_centers"]  # don't send this data array onwards.
