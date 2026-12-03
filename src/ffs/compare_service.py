@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import subprocess
 import time
 from pathlib import Path
@@ -53,7 +52,7 @@ class XRCResultCompare(CommonService):
 
     def initializing(self):
         self._result: dict[int, Result] = {}
-        setup_rich_logging(level=logging.DEBUG)
+        setup_rich_logging()
         workflows.recipe.wrap_subscribe(
             self._transport,
             self._environment.get("queue") or DEFAULT_QUEUE_NAME,

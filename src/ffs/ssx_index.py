@@ -7,7 +7,7 @@ Usage: ./build/bin/ssx_index -r results_ffs.h5 -e imported.expt -c 79 79 38 90 9
 
 import argparse
 import json
-import os
+import logging
 import sys
 import time
 from dataclasses import dataclass
@@ -27,7 +27,7 @@ from ffs._common import setup_rich_logging
 DIALS_FILE_TYPE = "dials_processed_data"
 DIALS_FILE_VERSION = 1
 
-logger = setup_rich_logging(level=os.getenv("LOG_LEVEL"), filename="ffs.ssx_index.log")
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -348,6 +348,7 @@ def run(args=None):
     )
 
     parsed = parser.parse_args(args)
+    setup_rich_logging(filename="ffs.ssx_index.log")
 
     min_spots = parsed.min_spots
     min_n_indexed = parsed.min_n_indexed

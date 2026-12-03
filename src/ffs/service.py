@@ -365,7 +365,7 @@ class GPUPerImageAnalysis(CommonService):
     _spotfind_proc: subprocess.Popen | None = None
 
     def initializing(self):
-        setup_rich_logging(level=logging.DEBUG)
+        setup_rich_logging()
         # self.log.debug("Checking Node GPU capabilities")
         # TODO: Write node sanity checks
         workflows.recipe.wrap_subscribe(
