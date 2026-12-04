@@ -303,6 +303,13 @@ class IntegratorArgumentParser : public CUDAArgumentParser {
 #pragma endregion Argument Parsing
 
 #pragma region Application Entry
+template <typename pixel_t>
+int run(IntegratorArgumentParser &parser,
+        ReflectionTable &reflections,
+        const json &elist_json_obj,
+        Experiment &expt,
+        Reader &reader);
+
 int main(int argc, char **argv) {
     // Banner for interactive runs only
     if (isatty(fileno(stdout))) {
@@ -315,7 +322,6 @@ int main(int argc, char **argv) {
     auto args = parser.parse_args(argc, argv);
     const auto reflection_file = parser.reflections();
     const auto experiment_file = parser.experiment();
-    float wait_timeout = parser.get<float>("timeout");
 
     // Guard against missing files
     if (!std::filesystem::exists(reflection_file)) {
@@ -331,7 +337,6 @@ int main(int argc, char **argv) {
     logger.info("Loading data from file: {}", reflection_file);
     ReflectionTable reflections(reflection_file);
 
-#pragma region Data preparation
     // Parse experiment list from JSON
     std::ifstream f(experiment_file);
     json elist_json_obj;
@@ -357,6 +362,69 @@ int main(int argc, char **argv) {
     }
     Experiment &expt = elist[0];
 
+    // Set up image reader. When no images are given, fall back to the
+    // image file recorded in the experiment
+    auto images_file = parser.images();
+    if (images_file.empty()) {
+        images_file = expt.imagesequence().filename();
+        if (!images_file.empty()) {
+            logger.info("No --images given; using image file from the experiment: {}",
+                        images_file);
+        }
+    }
+    std::unique_ptr<Reader> reader_ptr;
+
+    if (std::filesystem::is_directory(images_file)) {
+        reader_ptr = std::make_unique<SHMRead>(images_file);
+    } else if (images_file.ends_with(".cbf")) {
+        logger.error("CBF reading not yet supported in integrator mode");
+        return 1;
+    } else {
+        reader_ptr = images_file.empty() ? std::make_unique<H5Read>()
+                                         : std::make_unique<H5Read>(images_file);
+    }
+
+    Reader &reader = *reader_ptr;
+
+    // The pixel type is fixed for the run by the width the reader reports
+    const size_t bytes_per_pixel = reader.get_element_size();
+    switch (bytes_per_pixel) {
+    case sizeof(uint16_t):
+        return run<uint16_t>(parser, reflections, elist_json_obj, expt, reader);
+    case sizeof(uint32_t):
+        return run<uint32_t>(parser, reflections, elist_json_obj, expt, reader);
+    default:
+        logger.error("Image data is {}-bit; only 16- and 32-bit pixels are supported",
+                     bytes_per_pixel * 8);
+        return 1;
+    }
+}
+
+/**
+ * @brief Integrate every image the reader provides.
+ *
+ * Everything from the open reader onwards. Only the image pass depends on the
+ * pixel type: it fixes the host buffers, the device images, the kernels the
+ * workers launch and the width of the foreground accumulator. The rest of the
+ * pipeline is instantiated with it.
+ *
+ * @tparam pixel_t The pixel type of the reader's images.
+ * @param parser The parsed command line.
+ * @param reflections The input reflection table.
+ * @param elist_json_obj The experiment list as parsed JSON.
+ * @param expt The experiment to integrate.
+ * @param reader The open image source.
+ * @return The process exit code.
+ */
+template <typename pixel_t>
+int run(IntegratorArgumentParser &parser,
+        ReflectionTable &reflections,
+        const json &elist_json_obj,
+        Experiment &expt,
+        Reader &reader) {
+    float wait_timeout = parser.get<float>("timeout");
+
+#pragma region Data preparation
     // Extract experimental components
     auto &beam = beam_ops::require_monochromatic(expt.beam());
     Goniometer gonio = expt.goniometer();
@@ -649,46 +717,7 @@ int main(int argc, char **argv) {
     }
     logger.info("Running with {} CPU threads", num_cpu_threads);
 
-    // Set up image reader. When no images are given, fall back to the
-    // image file recorded in the experiment
-    auto images_file = parser.images();
-    if (images_file.empty()) {
-        images_file = expt.imagesequence().filename();
-        if (!images_file.empty()) {
-            logger.info("No --images given; using image file from the experiment: {}",
-                        images_file);
-        }
-    }
-    std::unique_ptr<Reader> reader_ptr;
-
-    if (std::filesystem::is_directory(images_file)) {
-        reader_ptr = std::make_unique<SHMRead>(images_file);
-    } else if (images_file.ends_with(".cbf")) {
-        logger.error("CBF reading not yet supported in integrator mode");
-        return 1;
-    } else {
-        reader_ptr = images_file.empty() ? std::make_unique<H5Read>()
-                                         : std::make_unique<H5Read>(images_file);
-    }
-
-    Reader &reader = *reader_ptr;
     auto reader_mutex = std::mutex{};
-
-    // The raw-chunk path decompresses at the compile-time pixel_t width, so a
-    // file of a different element width unshuffles against the wrong stride and
-    // decodes to scrambled bits. h5read's own type check covers only the
-    // whole-image path. The exit code is the data's width in bits, which lets a
-    // caller relaunch the variant built for it rather than treat the mismatch
-    // as a failed integration.
-    const size_t bytes_per_pixel = reader.get_element_size();
-    if (bytes_per_pixel != sizeof(pixel_t)) {
-        logger.error(
-          "Image data is {}-bit, but this integrator is built for "
-          "{}-bit pixels.",
-          bytes_per_pixel * 8,
-          sizeof(pixel_t) * 8);
-        std::exit(static_cast<int>(bytes_per_pixel * 8));
-    }
 
     uint32_t num_images_in_file = reader.get_number_of_images();
     uint32_t height = reader.image_shape()[0];
@@ -790,7 +819,7 @@ int main(int argc, char **argv) {
 
     // Allocate accumulator buffers for summation integration (shared across all threads)
     // These persist across all images and accumulate atomically
-    DeviceBuffer<accumulator_t> d_foreground_sum(num_reflections);
+    DeviceBuffer<accumulator_for<pixel_t>> d_foreground_sum(num_reflections);
     DeviceBuffer<uint32_t> d_foreground_count(num_reflections);
     // Shared background pool: one entry per distinct (reflection, value) pair,
     // plus a per-reflection spill counter for pixels that arrive once the pool
@@ -869,8 +898,8 @@ int main(int argc, char **argv) {
     // host after the loop if fg_count == 0.
     DeviceBuffer<uint8_t> d_success(num_reflections);
 
-    cuda_check(
-      cudaMemset(d_foreground_sum.data(), 0, num_reflections * sizeof(accumulator_t)));
+    cuda_check(cudaMemset(
+      d_foreground_sum.data(), 0, num_reflections * sizeof(accumulator_for<pixel_t>)));
     cuda_check(
       cudaMemset(d_foreground_count.data(), 0, num_reflections * sizeof(uint32_t)));
     // An all-ones byte fill makes every key BG_POOL_EMPTY_KEY.
@@ -1171,7 +1200,7 @@ int main(int argc, char **argv) {
     logger.info("Finalizing summation integration for {} reflections", num_reflections);
 
     // Allocate host buffers for results
-    std::vector<accumulator_t> h_foreground_sum(num_reflections);
+    std::vector<accumulator_for<pixel_t>> h_foreground_sum(num_reflections);
     std::vector<uint32_t> h_foreground_count(num_reflections);
     std::vector<double> h_background_mean(num_reflections);
     std::vector<double> h_background_sum_value(num_reflections);

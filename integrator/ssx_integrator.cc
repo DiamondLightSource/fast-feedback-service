@@ -139,6 +139,13 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
 #pragma endregion Argument Parsing
 
 #pragma region Application Entry
+template <typename pixel_t>
+int run(SSXIntegratorArgumentParser &parser,
+        ReflectionTable &reflections,
+        ExperimentList &elist,
+        uint32_t num_cpu_threads,
+        Reader &reader);
+
 int main(int argc, char **argv) {
     logger.info("ssx_integrator {}", ffs_version());
 
@@ -147,7 +154,6 @@ int main(int argc, char **argv) {
     auto args = parser.parse_args(argc, argv);
     const auto reflection_file = parser.reflections();
     const auto experiment_file = parser.experiment();
-    float wait_timeout = 1.0;
 
     // Get threading parameters (0 = auto-select)
     uint32_t num_cpu_threads = parser.get<uint32_t>("threads");
@@ -171,7 +177,6 @@ int main(int argc, char **argv) {
     logger.info("Loading data from file: {}", reflection_file);
     ReflectionTable reflections(reflection_file);
 
-#pragma region Data preparation
     // Parse experiment list from JSON
     std::ifstream f(experiment_file);
     json elist_json_obj;
@@ -191,6 +196,53 @@ int main(int argc, char **argv) {
         logger.error("Unable to create experiment: {}", ex.what());
         std::exit(1);
     }
+    Experiment &expt = elist[0];
+
+    // The images are those of the first experiment's image sequence
+    std::unique_ptr<Reader> reader_ptr =
+      std::make_unique<H5Read>(expt.imagesequence().filename());
+    Reader &reader = *reader_ptr;
+
+    // The pixel type is fixed for the run by the width the reader reports
+    const size_t bytes_per_pixel = reader.get_element_size();
+    switch (bytes_per_pixel) {
+    case sizeof(uint16_t):
+        return run<uint16_t>(parser, reflections, elist, num_cpu_threads, reader);
+    case sizeof(uint32_t):
+        return run<uint32_t>(parser, reflections, elist, num_cpu_threads, reader);
+    default:
+        logger.error("Image data is {}-bit; only 16- and 32-bit pixels are supported",
+                     bytes_per_pixel * 8);
+        return 1;
+    }
+}
+
+/**
+ * @brief Integrate every image the reader provides.
+ *
+ * Everything from the open reader onwards. Only the image pass depends on the
+ * pixel type: it fixes the host buffers, the device images, the kernels the
+ * workers launch and the width of the foreground accumulator. The rest of the
+ * pipeline is instantiated with it.
+ *
+ * @tparam pixel_t The pixel type of the reader's images.
+ * @param parser The parsed command line.
+ * @param reflections The input reflection table.
+ * @param elist The experiments to integrate.
+ * @param num_cpu_threads Worker threads, with auto resolved.
+ * @param reader The open image source.
+ * @return The process exit code.
+ */
+template <typename pixel_t>
+int run(SSXIntegratorArgumentParser &parser,
+        ReflectionTable &reflections,
+        ExperimentList &elist,
+        uint32_t num_cpu_threads,
+        Reader &reader) {
+    float wait_timeout = 1.0;
+
+#pragma region Data preparation
+    // Beam and detector are shared by every experiment, so read from the first
     Experiment &expt = elist[0];
 
     const uint32_t background_pool_entries_per_reflection =
@@ -523,20 +575,7 @@ int main(int argc, char **argv) {
         reflections_by_image[key] = std::move(refl_indices);
     }
 
-    std::unique_ptr<Reader> reader_ptr;
-    std::string file = expt.imagesequence().filename();
-    reader_ptr = std::make_unique<H5Read>(file);
-    Reader &reader = *reader_ptr;
     auto reader_mutex = std::mutex{};
-    size_t bytes_per_pixel = reader.get_element_size();
-    // Ensure this matches what we expect
-    if (bytes_per_pixel != sizeof(pixel_t)) {
-        fmt::print(
-          "Error: Data type mismatch; This executable only accepts {} bit != {}\n",
-          sizeof(pixel_t) * 8,
-          bytes_per_pixel * 8);
-        std::exit(bytes_per_pixel * 8);
-    }
     uint32_t num_images = max_img_no + 1;
     uint32_t height = reader.image_shape()[0];
     uint32_t width = reader.image_shape()[1];
@@ -667,11 +706,11 @@ int main(int argc, char **argv) {
     DeviceBuffer<uint8_t> d_mask(static_cast<size_t>(width) * height);
     d_mask.assign(h_mask.data());
 
-    DeviceBuffer<accumulator_t> d_foreground_sum(num_reflections);
+    DeviceBuffer<accumulator_for<pixel_t>> d_foreground_sum(num_reflections);
     DeviceBuffer<uint32_t> d_foreground_count(num_reflections);
 
-    cuda_check(
-      cudaMemset(d_foreground_sum.data(), 0, num_reflections * sizeof(accumulator_t)));
+    cuda_check(cudaMemset(
+      d_foreground_sum.data(), 0, num_reflections * sizeof(accumulator_for<pixel_t>)));
     cuda_check(
       cudaMemset(d_foreground_count.data(), 0, num_reflections * sizeof(uint32_t)));
     // An all-ones byte fill makes every key BG_POOL_EMPTY_KEY.
@@ -898,7 +937,7 @@ int main(int argc, char **argv) {
 
     logger.info("Finalizing integration for {} reflections", num_reflections);
     // Allocate host buffers for results
-    std::vector<accumulator_t> h_foreground_sum(num_reflections);
+    std::vector<accumulator_for<pixel_t>> h_foreground_sum(num_reflections);
     std::vector<uint32_t> h_foreground_count(num_reflections);
     std::vector<double> h_background_mean(num_reflections);
     std::vector<double> h_background_sum_value(num_reflections);
