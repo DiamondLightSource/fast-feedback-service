@@ -52,6 +52,7 @@
 #include <dx2/experiment_list.hpp>
 #include <dx2/goniometer.hpp>
 #include <dx2/h5/h5read.hpp>
+#include <dx2/image/h5_image_source.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -63,7 +64,7 @@
 #include <vector>
 
 #include "cuda_common.hpp"
-#include "h5read.h"
+#include "image_metadata.hpp"
 #include "integrator.cuh"
 #include "integrator/background.cuh"
 #include "integrator/background.hpp"
@@ -584,9 +585,12 @@ void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
     // Open the real image file referenced by the experiment.
     ASSERT_TRUE(fs::exists(in.image_template))
       << "Image file referenced by expt not found: " << in.image_template;
-    H5Read reader(in.image_template);
-    int num_images = static_cast<int>(reader.get_number_of_images());
-    auto shape = reader.image_shape();  // {slow, fast}
+    dx2::H5ImageSource source(in.image_template);
+    ASSERT_EQ(source.pixel_type(), dx2::PixelType::UInt16)
+      << "The reference frames are expected to be 16-bit";
+    const ImageMetadata metadata = read_nexus_metadata(source);
+    int num_images = static_cast<int>(source.num_frames());
+    auto shape = source.shape();  // {slow, fast}
     ASSERT_EQ(shape[1], width) << "Image fast dimension disagrees with detector";
     ASSERT_EQ(shape[0], height) << "Image slow dimension disagrees with detector";
 #pragma endregion Load inputs
@@ -624,8 +628,8 @@ void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
 
     // Real detector mask (non-zero = valid); all-valid fallback if absent.
     std::vector<uint8_t> h_mask(static_cast<size_t>(width) * height, 1);
-    if (auto mask_opt = reader.get_mask()) {
-        std::copy(mask_opt->begin(), mask_opt->end(), h_mask.begin());
+    if (metadata.mask) {
+        std::copy(metadata.mask->begin(), metadata.mask->end(), h_mask.begin());
     }
     DeviceBuffer<uint8_t> d_mask(static_cast<size_t>(width) * height);
     d_mask.assign(h_mask.data());
@@ -657,12 +661,13 @@ void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
         }
         if (refl_indices_this_image.empty()) continue;
 
-        // is_image_available() lazily opens the frame's dataset handle (via the
-        // raw-chunk path); get_image_into() relies on it already being open, so
-        // this call is required before reading, as the baseline/integrator do.
-        ASSERT_TRUE(reader.is_image_available(static_cast<size_t>(image_num)))
+        ASSERT_TRUE(source.frame_available(static_cast<size_t>(image_num)))
           << "Image frame " << image_num << " not available in " << in.image_template;
-        reader.get_image_into(static_cast<size_t>(image_num), host_image.data());
+        source.read_frame_into(
+          static_cast<size_t>(image_num),
+          dx2::FrameView{std::as_writable_bytes(std::span{host_image}),
+                         dx2::PixelType::UInt16,
+                         shape});
         cuda_check(cudaMemcpy2D(d_image.get(),
                                 d_image.pitch_bytes(),
                                 host_image.data(),

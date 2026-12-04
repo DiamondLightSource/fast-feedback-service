@@ -25,7 +25,7 @@ target_include_directories(test_kabsch PRIVATE
 target_link_libraries(test_kabsch PRIVATE
     ffs_common
     dx2
-    h5read
+    ffs_image
     GTest::gtest_main
     Eigen3::Eigen
     spdlog::spdlog
