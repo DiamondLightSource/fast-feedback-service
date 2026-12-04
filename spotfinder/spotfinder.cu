@@ -90,14 +90,16 @@ size_t calculate_shared_memory(dim3 threads, uint8_t radius) {
  * radius, r = 5.
  *
  * The largest shared memory request is the extended second pass, which
- * stages two 8-bit mask tiles and the image over r = 5. At 32x16 in the
- * 16-bit build that is 42 x 26 x (1 + 1 + 2) = 4368 bytes, against the
+ * stages two 8-bit mask tiles and the image over r = 5. At 32x16 with
+ * 16-bit pixels that is 42 x 26 x (1 + 1 + 2) = 4368 bytes, against the
  * 48 KiB per-block limit current devices report.
  *
+ * @tparam pixel_t The pixel type the kernels will be launched with.
  * @param threads The thread block the kernels will be launched with.
  * @throws std::invalid_argument If the block is smaller than the halo radius,
  *         or its shared memory exceeds the device's per-block limit.
  */
+template <typename pixel_t>
 void check_launch_geometry(dim3 threads) {
     if (threads.x < KERNEL_RADIUS_EXTENDED || threads.y < KERNEL_RADIUS_EXTENDED) {
         throw std::invalid_argument(
@@ -183,6 +185,7 @@ void debug_writeout(uint8_t *device_data,
  * @param n_sig_b The background noise significance level. Default is 6.0.
  * @param n_sig_s The signal significance level. Default is 3.0.
  */
+template <typename pixel_t>
 void call_do_spotfinding_dispersion(dim3 blocks,
                                     dim3 threads,
                                     cudaStream_t stream,
@@ -216,7 +219,7 @@ void call_do_spotfinding_dispersion(dim3 blocks,
     cuda_check(cudaStreamSynchronize(stream));
 
     // Launch the dispersion threshold kernel
-    dispersion<<<blocks, threads, shared_memory, stream>>>(
+    dispersion<pixel_t><<<blocks, threads, shared_memory, stream>>>(
       image.get(),          // Image data pointer
       mask.get(),           // Mask data pointer
       result_strong->get()  // Output mask pointer
@@ -247,6 +250,7 @@ void call_do_spotfinding_dispersion(dim3 blocks,
  * @param n_sig_b The background noise significance level. Default is 6.0.
  * @param n_sig_s The signal significance level. Default is 3.0.
  */
+template <typename pixel_t>
 void call_do_spotfinding_extended(dim3 blocks,
                                   dim3 threads,
                                   cudaStream_t stream,
@@ -290,7 +294,7 @@ void call_do_spotfinding_extended(dim3 blocks,
      * threshold. The surviving pixels are then used as a mask later to
      * exclude them from the background calculation in the second pass.
     */
-    dispersion_extended_first_pass<<<blocks, threads, shared_memory, stream>>>(
+    dispersion_extended_first_pass<pixel_t><<<blocks, threads, shared_memory, stream>>>(
       image.get(),             // Image data pointer
       mask.get(),              // Mask data pointer
       d_dispersion_mask.get()  // Output dispersion mask pointer
@@ -355,13 +359,14 @@ void call_do_spotfinding_extended(dim3 blocks,
      * Second pass 🎯
      * Perform the final thresholding using the dispersion mask.
     */
-    dispersion_extended_second_pass<<<blocks, threads, shared_memory, stream>>>(
-      image.get(),           // Image data pointer
-      mask.get(),            // Mask data pointer
-      d_erosion_mask.get(),  // Dispersion mask pointer
-      result_strong->get(),  // Output result mask pointer
-      d_erosion_mask.pitch   // Dispersion mask pitch
-    );
+    dispersion_extended_second_pass<pixel_t>
+      <<<blocks, threads, shared_memory, stream>>>(
+        image.get(),           // Image data pointer
+        mask.get(),            // Mask data pointer
+        d_erosion_mask.get(),  // Dispersion mask pointer
+        result_strong->get(),  // Output result mask pointer
+        d_erosion_mask.pitch   // Dispersion mask pitch
+      );
     cuda_check_launch("dispersion_extended_second_pass");
 
     // Synchronize the CUDA stream to ensure the second pass is complete
@@ -380,5 +385,59 @@ void call_do_spotfinding_extended(dim3 blocks,
           [](uint8_t pixel) { return pixel != 0; });
     }
 }
+
+// The pixel types a program can choose between at run time
+template void check_launch_geometry<uint16_t>(dim3);
+template void check_launch_geometry<uint32_t>(dim3);
+template void call_do_spotfinding_dispersion<uint16_t>(dim3,
+                                                       dim3,
+                                                       cudaStream_t,
+                                                       PitchedMalloc<uint16_t> &,
+                                                       PitchedMalloc<uint8_t> &,
+                                                       int,
+                                                       int,
+                                                       uint16_t,
+                                                       PitchedMalloc<uint8_t> *,
+                                                       uint8_t,
+                                                       float,
+                                                       float);
+template void call_do_spotfinding_dispersion<uint32_t>(dim3,
+                                                       dim3,
+                                                       cudaStream_t,
+                                                       PitchedMalloc<uint32_t> &,
+                                                       PitchedMalloc<uint8_t> &,
+                                                       int,
+                                                       int,
+                                                       uint32_t,
+                                                       PitchedMalloc<uint8_t> *,
+                                                       uint8_t,
+                                                       float,
+                                                       float);
+template void call_do_spotfinding_extended<uint16_t>(dim3,
+                                                     dim3,
+                                                     cudaStream_t,
+                                                     PitchedMalloc<uint16_t> &,
+                                                     PitchedMalloc<uint8_t> &,
+                                                     int,
+                                                     int,
+                                                     uint16_t,
+                                                     PitchedMalloc<uint8_t> *,
+                                                     bool,
+                                                     uint8_t,
+                                                     float,
+                                                     float);
+template void call_do_spotfinding_extended<uint32_t>(dim3,
+                                                     dim3,
+                                                     cudaStream_t,
+                                                     PitchedMalloc<uint32_t> &,
+                                                     PitchedMalloc<uint8_t> &,
+                                                     int,
+                                                     int,
+                                                     uint32_t,
+                                                     PitchedMalloc<uint8_t> *,
+                                                     bool,
+                                                     uint8_t,
+                                                     float,
+                                                     float);
 
 #pragma endregion Launch Wrappers
