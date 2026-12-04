@@ -31,6 +31,7 @@ target_link_libraries(spotfinder
     dx2
     ffs_version
     ffs_common
+    ffs_image
     ffs_cli
     cuda_parser
 )

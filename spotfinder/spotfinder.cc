@@ -35,6 +35,7 @@
 #include "cuda_common.hpp"
 #include "ffs_logger.hpp"
 #include "h5read.h"
+#include "image_metadata.hpp"
 #include "kernels/masking.cuh"
 #include "shmread.hpp"
 #include "spotfinder/launch_geometry.hpp"
@@ -73,28 +74,45 @@ bool are_close(float a, float b, float tolerance) {
     return std::fabs(a - b) < tolerance;
 }
 
-/// Copy the mask from a reader into a pitched GPU area
-template <typename T>
-auto upload_mask(T &reader) -> PitchedMalloc<uint8_t> {
-    size_t height = reader.image_shape()[0];
-    size_t width = reader.image_shape()[1];
+/**
+ * @brief The metadata of a source that still reads through the old reader.
+ *
+ * Shared memory and CBF sources carry their geometry in the reader itself.
+ */
+ImageMetadata metadata_from_reader(const Reader &reader) {
+    ImageMetadata metadata;
+    metadata.wavelength = reader.get_wavelength();
+    metadata.pixel_size = reader.get_pixel_size();
+    metadata.beam_center = reader.get_beam_center();
+    metadata.detector_distance = reader.get_detector_distance();
+    metadata.oscillation = reader.get_oscillation();
+    metadata.trusted_max = reader.get_trusted_range()[1];
+    if (auto mask = reader.get_mask()) {
+        metadata.mask = std::vector<uint8_t>(mask->begin(), mask->end());
+    }
+    return metadata;
+}
 
+/// Copy a mask of valid pixels into a pitched GPU area, all valid when absent
+auto upload_mask(const std::optional<std::vector<uint8_t>> &host_mask,
+                 size_t width,
+                 size_t height) -> PitchedMalloc<uint8_t> {
     auto [dev_mask, device_mask_pitch] =
       make_cuda_pitched_malloc<uint8_t>(width, height);
 
     size_t valid_pixels = 0;
     CudaEvent start, end;
-    if (reader.get_mask()) {
+    if (host_mask) {
         // Count how many valid Mpx in this mask
         for (size_t i = 0; i < width * height; ++i) {
-            if (reader.get_mask().value()[i]) {
+            if ((*host_mask)[i]) {
                 valid_pixels += 1;
             }
         }
         start.record();
         cuda_check(cudaMemcpy2D(dev_mask.get(),
                                 device_mask_pitch,
-                                reader.get_mask()->data(),
+                                host_mask->data(),
                                 width,
                                 width,
                                 height,
@@ -447,7 +465,9 @@ struct SpotfinderOptions {
 };
 
 template <typename pixel_t>
-int run(const SpotfinderOptions &options, Reader &reader);
+int run(const SpotfinderOptions &options,
+        const ImageMetadata &metadata,
+        Reader &reader);
 
 int main(int argc, char **argv) {
     // Banner for interactive runs only
@@ -574,13 +594,15 @@ int main(int argc, char **argv) {
                       : std::nullopt,
     };
 
+    const ImageMetadata metadata = metadata_from_reader(reader);
+
     // The pixel type is fixed for the run by the width the reader reports
     const size_t bytes_per_pixel = reader.get_element_size();
     switch (bytes_per_pixel) {
     case sizeof(uint16_t):
-        return run<uint16_t>(options, reader);
+        return run<uint16_t>(options, metadata, reader);
     case sizeof(uint32_t):
-        return run<uint32_t>(options, reader);
+        return run<uint32_t>(options, metadata, reader);
     default:
         logger.error("Image data is {}-bit; only 16- and 32-bit pixels are supported",
                      bytes_per_pixel * 8);
@@ -598,11 +620,14 @@ int main(int argc, char **argv) {
  *
  * @tparam pixel_t The pixel type of the reader's images.
  * @param options The run's options, as read from the command line.
+ * @param metadata The geometry, beam, scan and mask of the images.
  * @param reader The open image source.
  * @return The process exit code.
  */
 template <typename pixel_t>
-int run(const SpotfinderOptions &options, Reader &reader) {
+int run(const SpotfinderOptions &options,
+        const ImageMetadata &metadata,
+        Reader &reader) {
     auto reader_mutex = std::mutex{};
     uint32_t num_images =
       options.num_images ? *options.num_images : reader.get_number_of_images();
@@ -613,8 +638,8 @@ int run(const SpotfinderOptions &options, Reader &reader) {
     // 32-bit data, while the kernels take the maximum as a pixel_t. A file
     // declaring more than pixel_t can hold caps at pixel_t's maximum rather
     // than wrapping.
-    const pixel_t trusted_px_max = static_cast<pixel_t>(std::min<int64_t>(
-      reader.get_trusted_range()[1], std::numeric_limits<pixel_t>::max()));
+    const pixel_t trusted_px_max = static_cast<pixel_t>(
+      std::min<int64_t>(metadata.trusted_max, std::numeric_limits<pixel_t>::max()));
 
     detector_geometry detector;
 
@@ -623,9 +648,9 @@ int run(const SpotfinderOptions &options, Reader &reader) {
         detector = detector_geometry(detector_json_obj);
 
         if (options.do_validate) {
-            auto beam_center = reader.get_beam_center();
-            auto pixel_size = reader.get_pixel_size();
-            auto distance = reader.get_detector_distance();
+            auto beam_center = metadata.beam_center;
+            auto pixel_size = metadata.pixel_size;
+            auto distance = metadata.detector_distance;
             if (beam_center
                 && (!are_close(detector.beam_center_x, beam_center.value()[1], 0.1)
                     || !are_close(
@@ -666,9 +691,9 @@ int run(const SpotfinderOptions &options, Reader &reader) {
         }
     } else {
         // Try to read detector geometry out of the reader
-        auto beam_center = reader.get_beam_center();
-        auto pixel_size = reader.get_pixel_size();
-        auto distance = reader.get_detector_distance();
+        auto beam_center = metadata.beam_center;
+        auto pixel_size = metadata.pixel_size;
+        auto distance = metadata.detector_distance;
         if (!beam_center) {
             fmt::print(
               "Error: No beam center available from file. Please pass detector "
@@ -693,15 +718,15 @@ int run(const SpotfinderOptions &options, Reader &reader) {
     float wavelength;
     if (options.wavelength) {
         wavelength = *options.wavelength;
-        if (options.do_validate && reader.get_wavelength()
-            && reader.get_wavelength().value() != wavelength) {
+        if (options.do_validate && metadata.wavelength
+            && metadata.wavelength.value() != wavelength) {
             fmt::print(
               "Warning: Wavelength mismatch:\n    Argument: {} Å\n    Reader:   {} Å\n",
               wavelength,
-              reader.get_wavelength().value());
+              metadata.wavelength.value());
         }
     } else {
-        auto wavelength_opt = reader.get_wavelength();
+        auto wavelength_opt = metadata.wavelength;
         if (!wavelength_opt) {
             fmt::print(
               "Error: No wavelength provided. Please pass wavelength using: "
@@ -721,7 +746,7 @@ int run(const SpotfinderOptions &options, Reader &reader) {
       fmt::styled(detector.beam_center_y, fmt_cyan),
       fmt::styled(wavelength, fmt_cyan));
 
-    auto [oscillation_start, oscillation_width] = reader.get_oscillation();
+    auto [oscillation_start, oscillation_width] = metadata.oscillation;
 
     /*
      * If the oscillation width is greater than 0, then this is a
@@ -753,7 +778,7 @@ int run(const SpotfinderOptions &options, Reader &reader) {
       "Blocks:      {:4d} x {:<4d} = {}\n", blocks_dims.x, blocks_dims.y, num_blocks);
     fmt::print("Running with {} CPU threads\n", options.num_cpu_threads);
 
-    auto mask = upload_mask(reader);
+    auto mask = upload_mask(metadata.mask, width, height);
 
     // Create a mask image for debugging
     if (options.do_writeout) {
@@ -761,7 +786,7 @@ int run(const SpotfinderOptions &options, Reader &reader) {
           std::vector<std::array<uint8_t, 3>>(width * height, {0, 0, 0});
 
         // Write out the raw image mask
-        auto image_mask_source = reader.get_mask()->data();
+        auto image_mask_source = metadata.mask->data();
         for (int y = 0, k = 0; y < height; ++y) {
             for (int x = 0; x < width; ++x, ++k) {
                 image_mask[k] = {255, 255, 255};
@@ -1256,7 +1281,8 @@ int run(const SpotfinderOptions &options, Reader &reader) {
                           host_image.get(), host_image.get() + width * height};
                         auto dials_strong = spotfinder.standard_dispersion(
                           converted_image,
-                          reader.get_mask().value_or(std::span<uint8_t>{}));
+                          metadata.mask ? std::span<const uint8_t>{*metadata.mask}
+                                        : std::span<const uint8_t>{});
                         size_t mismatch_x = 0, mismatch_y = 0;
                         bool validation_matches = compare_results(dials_strong.data(),
                                                                   width,
