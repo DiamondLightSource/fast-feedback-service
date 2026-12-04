@@ -1,8 +1,6 @@
 
 #include "standalone.h"
 
-#include <h5read.h>
-
 #include <array>
 #include <cassert>
 #include <cmath>
