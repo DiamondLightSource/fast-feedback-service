@@ -1,6 +1,5 @@
 #include "spotfinder.cuh"
 
-#include <bitshuffle.h>
 #include <lodepng.h>
 #include <spdlog/spdlog.h>
 #include <unistd.h>
@@ -35,7 +34,6 @@
 #include "cuda_arg_parser.hpp"
 #include "cuda_common.hpp"
 #include "ffs_logger.hpp"
-#include "h5read.h"
 #include "image_metadata.hpp"
 #include "kernels/masking.cuh"
 #include "shm_image_source.hpp"
@@ -73,45 +71,6 @@ extern "C" void stop_processing(int sig) {
 
 bool are_close(float a, float b, float tolerance) {
     return std::fabs(a - b) < tolerance;
-}
-
-/**
- * @brief Where a run's images come from.
- *
- * Exactly one member is set. NeXus files, shared memory streams and CBF read through a
- * dx2 image source; the generated sample images still read through the old reader.
- */
-struct PixelSource {
-    dx2::ImageSource *images = nullptr;
-    Reader *legacy = nullptr;
-
-    /// The number of images the source holds now; a file being written grows
-    size_t num_frames() const {
-        return images ? images->num_frames() : legacy->get_number_of_images();
-    }
-    /// The image shape as {slow, fast}, in PIXELS
-    std::array<size_t, 2> shape() const {
-        return images ? images->shape() : legacy->image_shape();
-    }
-};
-
-/**
- * @brief The metadata of a source that still reads through the old reader.
- *
- * Only the generated sample images are left on it.
- */
-ImageMetadata metadata_from_reader(const Reader &reader) {
-    ImageMetadata metadata;
-    metadata.wavelength = reader.get_wavelength();
-    metadata.pixel_size = reader.get_pixel_size();
-    metadata.beam_center = reader.get_beam_center();
-    metadata.detector_distance = reader.get_detector_distance();
-    metadata.oscillation = reader.get_oscillation();
-    metadata.trusted_max = reader.get_trusted_range()[1];
-    if (auto mask = reader.get_mask()) {
-        metadata.mask = std::vector<uint8_t>(mask->begin(), mask->end());
-    }
-    return metadata;
 }
 
 /// Copy a mask of valid pixels into a pitched GPU area, all valid when absent
@@ -317,18 +276,9 @@ class SpotfinderArgumentParser : public CUDAArgumentParser {
 
     // Override the HDF5 reading arguments
     void add_h5read_arguments() override {
-        // Check if implicit sample is enable via environment variable
-        bool implicit_sample = std::getenv("H5READ_IMPLICIT_SAMPLE") != nullptr;
-        // Create a mutually exclusive group for sample vs file input
-        auto &group = add_mutually_exclusive_group(!implicit_sample);
-
-        group.add_argument("--sample")
-          .help("Use generated test data (H5READ_IMPLICIT_SAMPLE)")
-          .implicit_value(true);
-
-        group.add_argument("file")
+        add_argument("file")
           .metavar("FILE.nxs")
-          .help("Path to Nexus file")
+          .help("Path to a NeXus file, a stream directory, or a CBF file or template")
           .action([&](const std::string &val) { _filepath = val; });
 
         _activated_h5read = true;
@@ -488,7 +438,7 @@ struct SpotfinderOptions {
 template <typename pixel_t>
 int run(const SpotfinderOptions &options,
         const ImageMetadata &metadata,
-        PixelSource source);
+        dx2::ImageSource &source);
 
 int main(int argc, char **argv) {
     // Banner for interactive runs only
@@ -544,10 +494,10 @@ int main(int argc, char **argv) {
     float max_peak_centroid_separation =
       parser.get<float>("max-peak-centroid-separation");
 
-    std::unique_ptr<Reader> reader_ptr;
-    std::unique_ptr<dx2::H5ImageSource> nexus_ptr;
-    std::unique_ptr<ShmImageSource> stream_ptr;
-    std::unique_ptr<CbfImageSource> cbf_ptr;
+    // Every kind of input is read through the one interface; the metadata comes from
+    // wherever that kind keeps it
+    std::unique_ptr<dx2::ImageSource> source;
+    ImageMetadata metadata;
 
     // Wait for read-readiness
     // Firstly: That the path exists at all
@@ -571,33 +521,35 @@ int main(int argc, char **argv) {
               [](const std::string &s) { return std::filesystem::exists(s); },
               wait_timeout);
         }
-        cbf_ptr = std::make_unique<CbfImageSource>(file, num_images, start_index);
+        auto cbf = std::make_unique<CbfImageSource>(file, num_images, start_index);
+        metadata = cbf->metadata();
+        source = std::move(cbf);
     } else if (!std::filesystem::exists(file)) {
         wait_for_ready_for_read(
           file,
           [](const std::string &s) { return std::filesystem::exists(s); },
           wait_timeout);
     }
-    if (cbf_ptr) {
-        // Already created
+    if (source) {
+        // Already created (CBF)
     } else if (std::filesystem::is_directory(file)) {
         wait_for_ready_for_read(
           file,
           [](const std::string &path) { return ShmImageSource::ready(path); },
           wait_timeout);
-        stream_ptr = std::make_unique<ShmImageSource>(file);
-    } else if (file.empty()) {
-        // No file: the old reader's generated sample images
-        reader_ptr = std::make_unique<H5Read>();
+        auto stream = std::make_unique<ShmImageSource>(file);
+        metadata = stream->metadata();
+        source = std::move(stream);
     } else {
         // A virtual dataset opens from the master alone. Other layouts hold their shape
         // in the data files, so the open is retried until the first one is written. The
         // file is always opened for reading while it grows.
+        std::unique_ptr<dx2::H5ImageSource> nexus;
         wait_for_ready_for_read(
           file,
           [&](const std::string &path) {
               try {
-                  nexus_ptr = std::make_unique<dx2::H5ImageSource>(
+                  nexus = std::make_unique<dx2::H5ImageSource>(
                     path, dx2::H5ImageSource::Options{.swmr = true});
                   return true;
               } catch (const dx2::FileNotFound &) {
@@ -605,14 +557,9 @@ int main(int argc, char **argv) {
               }
           },
           wait_timeout);
+        metadata = read_nexus_metadata(*nexus);
+        source = std::move(nexus);
     }
-    dx2::ImageSource *images = nexus_ptr.get();
-    if (stream_ptr) {
-        images = stream_ptr.get();
-    } else if (cbf_ptr) {
-        images = cbf_ptr.get();
-    }
-    const PixelSource source{.images = images, .legacy = reader_ptr.get()};
 
     const SpotfinderOptions options{
       .file = file,
@@ -641,48 +588,29 @@ int main(int argc, char **argv) {
                       : std::nullopt,
     };
 
-    const ImageMetadata metadata = nexus_ptr    ? read_nexus_metadata(*nexus_ptr)
-                                   : stream_ptr ? stream_ptr->metadata()
-                                   : cbf_ptr    ? cbf_ptr->metadata()
-                                                : metadata_from_reader(*reader_ptr);
-
     // The pixel type is fixed for the run by what the source reports. The kernels are
     // instantiated for unsigned 16- and 32-bit counts only.
-    if (images) {
-        switch (images->pixel_type()) {
-        case dx2::PixelType::UInt16:
-            return run<uint16_t>(options, metadata, source);
-        case dx2::PixelType::UInt32:
-            return run<uint32_t>(options, metadata, source);
-        default:
-            logger.error(
-              "Image data is {}; only uint16 and uint32 pixels are supported",
-              dx2::pixel_type_name(images->pixel_type()));
-            return 1;
-        }
-    }
-    const size_t bytes_per_pixel = reader_ptr->get_element_size();
-    switch (bytes_per_pixel) {
-    case sizeof(uint16_t):
-        return run<uint16_t>(options, metadata, source);
-    case sizeof(uint32_t):
-        return run<uint32_t>(options, metadata, source);
+    switch (source->pixel_type()) {
+    case dx2::PixelType::UInt16:
+        return run<uint16_t>(options, metadata, *source);
+    case dx2::PixelType::UInt32:
+        return run<uint32_t>(options, metadata, *source);
     default:
-        logger.error("Image data is {}-bit; only 16- and 32-bit pixels are supported",
-                     bytes_per_pixel * 8);
+        logger.error("Image data is {}; only uint16 and uint32 pixels are supported",
+                     dx2::pixel_type_name(source->pixel_type()));
         return 1;
     }
 }
 
 /**
- * @brief Find spots in every image the reader provides.
+ * @brief Find spots in every image the source provides.
  *
- * Everything from the open reader onwards: geometry, the mask, the worker
+ * Everything from the open source onwards: geometry, the mask, the worker
  * threads and the output. The pixel type fixes the host buffers, the device
  * images and the kernels the workers launch, and is the same for the whole
  * run.
  *
- * @tparam pixel_t The pixel type of the reader's images.
+ * @tparam pixel_t The pixel type of the source's images.
  * @param options The run's options, as read from the command line.
  * @param metadata The geometry, beam, scan and mask of the images.
  * @param source The open image source.
@@ -691,8 +619,7 @@ int main(int argc, char **argv) {
 template <typename pixel_t>
 int run(const SpotfinderOptions &options,
         const ImageMetadata &metadata,
-        PixelSource source) {
-    auto reader_mutex = std::mutex{};
+        dx2::ImageSource &source) {
     uint32_t num_images =
       options.num_images ? *options.num_images : source.num_frames();
 
@@ -988,10 +915,6 @@ int run(const SpotfinderOptions &options,
                                      height,
                                      mask.pitch);
 
-            // Buffer for reading compressed chunk data in
-            auto raw_chunk_buffer =
-              std::vector<uint8_t>(width * height * sizeof(pixel_t));
-
             // Let all threads do setup tasks before reading starts
             cpu_sync.arrive_and_wait();
             arrived_at_barrier = true;
@@ -1008,136 +931,38 @@ int run(const SpotfinderOptions &options,
                 auto offset_image_num = image_num + options.start_index;
                 try {
 #pragma region Decompression
-                    if (source.images) {
-                        // Wait for the frame with what is left of the time allowed since
-                        // this thread last saw one arrive
-                        const auto wait_start = std::chrono::steady_clock::now();
-                        const auto allowed =
-                          std::chrono::duration<double>(options.wait_timeout);
-                        const auto remaining =
-                          std::chrono::duration_cast<std::chrono::milliseconds>(
-                            allowed - (wait_start - last_image_received));
-                        if (!source.images->wait_for_frame(
-                              offset_image_num,
-                              std::max(remaining, std::chrono::milliseconds{0}),
-                              stop_token)) {
-                            if (!stop_token.stop_requested()) {
-                                logger.warn("Timeout waiting for image {}",
-                                            offset_image_num);
-                                global_stop.request_stop();
-                            }
-                            break;
-                        }
-                        last_image_received = std::chrono::steady_clock::now();
-                        time_waiting_for_images += std::chrono::duration<double>(
-                                                     last_image_received - wait_start)
-                                                     .count();
-
-                        // dx2 reads and decodes straight into the pinned buffer
-                        source.images->read_frame_into(
+                    // Wait for the frame with what is left of the time allowed since
+                    // this thread last saw one arrive
+                    const auto wait_start = std::chrono::steady_clock::now();
+                    const auto allowed =
+                      std::chrono::duration<double>(options.wait_timeout);
+                    const auto remaining =
+                      std::chrono::duration_cast<std::chrono::milliseconds>(
+                        allowed - (wait_start - last_image_received));
+                    if (!source.wait_for_frame(
                           offset_image_num,
-                          dx2::FrameView{
-                            std::as_writable_bytes(std::span{
-                              host_image.get(), static_cast<size_t>(width) * height}),
-                            dx2::pixel_type_of_v<pixel_t>,
-                            {height, width}});
-                    } else {
-                        Reader &reader = *source.legacy;
-                        {
-                            // TODO:
-                            //  - Counting time like this does not work efficiently
-                            //    because it might not be the "next" image that
-                            //    gets the lock.
-
-                            // Lock so we don't duplicate wait count, and also
-                            // because we don't know if the HDF5 function is threadsafe
-                            std::scoped_lock lock(reader_mutex);
-                            auto swmr_wait_start_time =
-                              std::chrono::high_resolution_clock::now();
-
-                            // Check that our image is available and wait if not
-                            while (!reader.is_image_available(offset_image_num)
-                                   && !stop_token.stop_requested()) {
-                                auto current_time = std::chrono::steady_clock::now();
-                                auto elapsed_wait_time =
-                                  std::chrono::duration_cast<
-                                    std::chrono::duration<double>>(
-                                    current_time - last_image_received)
-                                    .count();
-
-                                if (elapsed_wait_time > options.wait_timeout) {
-                                    logger.warn("Timeout waiting for image {}",
-                                                offset_image_num);
-                                    global_stop.request_stop();
-                                    break;
-                                }
-
-                                // Sleep for a bit to avoid busy-waiting
-                                std::this_thread::sleep_for(100ms);
-                            }
-
-                            if (stop_token.stop_requested()) {
-                                break;
-                            }
-
-                            // If the image is available, update the last image received time
-                            last_image_received = std::chrono::steady_clock::now();
-
-                            time_waiting_for_images +=
-                              std::chrono::duration_cast<std::chrono::duration<double>>(
-                                std::chrono::high_resolution_clock::now()
-                                - swmr_wait_start_time)
-                                .count();
+                          std::max(remaining, std::chrono::milliseconds{0}),
+                          stop_token)) {
+                        if (!stop_token.stop_requested()) {
+                            logger.warn("Timeout waiting for image {}",
+                                        offset_image_num);
+                            global_stop.request_stop();
                         }
-                        // Sized buffer for the actual data read from file
-                        std::span<uint8_t> buffer;
-                        // Fetch the image data from the reader.. loop in case we need to wait
-                        while (true) {
-                            {
-                                std::scoped_lock lock(reader_mutex);
-                                buffer = reader.get_raw_chunk(offset_image_num,
-                                                              raw_chunk_buffer);
-                            }
-                            // /dev/shm we might not have an atomic write
-                            if (buffer.size() == 0) {
-                                logger.warn(
-                                  "\033[1mRace Condition?!?? Got buffer size 0 for "
-                                  "image "
-                                  "{}. Sleeping.\033[0m",
-                                  image_num);
-                                std::this_thread::sleep_for(100ms);
-                                continue;
-                            }
-                            break;
-                        }
-
-                        // Decompress this data, outside of the mutex.
-                        // We do this here rather than in the reader, because we
-                        // anticipate that we will want to eventually offload
-                        // the decompression
-                        switch (reader.get_raw_chunk_compression()) {
-                        case Reader::ChunkCompression::BITSHUFFLE_LZ4: {
-                            const int64_t consumed =
-                              bshuf_decompress_lz4(buffer.data() + 12,
-                                                   host_image.get(),
-                                                   width * height,
-                                                   sizeof(pixel_t),
-                                                   0);
-                            if (consumed < 0) {
-                                throw image_decode_error(fmt::format(
-                                  "bitshuffle/LZ4 decompression of image {} "
-                                  "failed with code {}",
-                                  offset_image_num,
-                                  consumed));
-                            }
-                            break;
-                        }
-                        case Reader::ChunkCompression::BYTE_OFFSET_32:
-                            // CBF reads through its own image source
-                            throw std::logic_error(
-                              "No reader on this path stores byte_offset data");
-                        }
+                        break;
                     }
+                    last_image_received = std::chrono::steady_clock::now();
+                    time_waiting_for_images +=
+                      std::chrono::duration<double>(last_image_received - wait_start)
+                        .count();
+
+                    // dx2 reads and decodes straight into the pinned buffer
+                    source.read_frame_into(
+                      offset_image_num,
+                      dx2::FrameView{
+                        std::as_writable_bytes(std::span{
+                          host_image.get(), static_cast<size_t>(width) * height}),
+                        dx2::pixel_type_of_v<pixel_t>,
+                        {height, width}});
 
                     start.record(stream);
                     // Copy the image to GPU
