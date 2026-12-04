@@ -406,6 +406,7 @@ __global__ void dispersion_extended_second_pass(
 }
 #pragma endregion
 
+#pragma region Pixel type instantiations
 // The pixel types the launch wrappers in spotfinder.cu can ask for
 template __global__ void dispersion<uint16_t>(uint16_t *__restrict__,
                                               uint8_t *__restrict__,
@@ -433,3 +434,4 @@ template __global__ void dispersion_extended_second_pass<uint32_t>(
   uint8_t *__restrict__,
   uint8_t *__restrict__,
   size_t);
+#pragma endregion Pixel type instantiations

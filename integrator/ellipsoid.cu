@@ -339,6 +339,7 @@ void compute_ellipsoid_integrate(pixel_t *d_image,
     cuda_check_launch("ellipsoid_transform");
 }
 
+#pragma region Pixel type instantiations
 // The pixel types a program can choose between at run time
 template void compute_ellipsoid_integrate<uint16_t>(uint16_t *,
                                                     size_t,
@@ -390,3 +391,4 @@ template void compute_ellipsoid_integrate<uint32_t>(uint32_t *,
                                                     unsigned long long *,
                                                     uint8_t *,
                                                     cudaStream_t);
+#pragma endregion Pixel type instantiations

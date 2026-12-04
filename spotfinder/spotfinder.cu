@@ -386,6 +386,9 @@ void call_do_spotfinding_extended(dim3 blocks,
     }
 }
 
+#pragma endregion Launch Wrappers
+
+#pragma region Pixel type instantiations
 // The pixel types a program can choose between at run time
 template void check_launch_geometry<uint16_t>(dim3);
 template void check_launch_geometry<uint32_t>(dim3);
@@ -439,5 +442,4 @@ template void call_do_spotfinding_extended<uint32_t>(dim3,
                                                      uint8_t,
                                                      float,
                                                      float);
-
-#pragma endregion Launch Wrappers
+#pragma endregion Pixel type instantiations
