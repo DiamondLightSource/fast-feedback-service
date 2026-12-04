@@ -13,8 +13,6 @@ add_executable(integrator
     ${CMAKE_SOURCE_DIR}/src/integrator/lp_correction.cc
     ${CMAKE_SOURCE_DIR}/src/integrator/coordinate_system.cc
     ${CMAKE_SOURCE_DIR}/src/integrator/sigma_estimation.cc
-    ../spotfinder/shmread.cc
-    ../spotfinder/cbfread.cc
 )
 
 target_include_directories(integrator
@@ -26,11 +24,9 @@ target_link_libraries(integrator
     PRIVATE
     predictor
     fmt::fmt
-    h5read
     argparse
     standalone
     LZ4::LZ4
-    Bitshuffle::bitshuffle
     CUDA::cudart
     lodepng
     nlohmann_json::nlohmann_json
@@ -39,6 +35,7 @@ target_link_libraries(integrator
     Eigen3::Eigen
     ffs_version
     ffs_common
+    ffs_image
     ffs_cli
     cuda_parser
 )
