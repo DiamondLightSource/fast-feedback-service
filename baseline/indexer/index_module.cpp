@@ -229,12 +229,17 @@ std::optional<IndexingResult> index_from_ssx_cells(
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 0));
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 1));
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 2));
+        std::array<double, 2> xymm = panel.px_to_mm(xyzobs_px(i, 0), xyzobs_px(i, 1));
+        xyzobs_mm_indexed_data.push_back(xymm[0]);
+        xyzobs_mm_indexed_data.push_back(xymm[1]);
+        xyzobs_mm_indexed_data.push_back(0.0);
     }
     mdspan_type<double> xyzobs_px_indexed = mdspan_type<double>(
       xyzobs_px_indexed_data.data(), xyzobs_px_indexed_data.size() / 3, 3);
 
     // Now predict (generates xyzcal.px and delpsi).
     ReflectionTable refls;
+    refls.add_column("xyzobs.mm.value", xyzobs_mm_indexed_data.size() / 3, 3, xyzobs_mm_indexed_data);
     refls.add_column(
       "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
     /*refls.add_column(
@@ -263,11 +268,16 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     MonochromaticBeam beam = MonochromaticBeam(s0);
 
-    refine_ssx_crystal(crystals[max_index], filtered_refls, beam, panel);
+    //refine_ssx_crystal(crystals[max_index], filtered_refls, beam, panel);
+
+    Matrix3d A2 = crystals[max_index].get_A_matrix();
+    if (!A2.allFinite()) {
+        return std::nullopt;
+    }
 
     // Constrain cell after outlier rejection
 
-    Crystal xtal = Crystal(crystals[max_index].get_A_matrix(), *gemmi::find_spacegroup_by_name(space_group));
+    Crystal xtal = Crystal(A2, *gemmi::find_spacegroup_by_name(space_group));
     //xtal.apply_lattice_constraints();
 
     // Now predict (generates xyzcal.px and delpsi).

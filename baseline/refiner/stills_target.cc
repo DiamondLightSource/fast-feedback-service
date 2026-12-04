@@ -7,6 +7,7 @@
 #include <dx2/experiment.hpp>
 #include <dx2/reflection.hpp>
 #include <iostream>
+#include <exception>
 
 #include "beam_parameterisation.cc"
 #include "cell_parameterisation.cc"
