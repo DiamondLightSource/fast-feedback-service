@@ -85,11 +85,11 @@ inline fastvec::Vector3D to_vector3d(const Eigen::Vector3d &v) {
 class SSXIntegratorArgumentParser : public CUDAArgumentParser {
   public:
     SSXIntegratorArgumentParser() : CUDAArgumentParser() {
-        add_h5read_arguments();      // Override to use refl + expt
+        add_input_arguments();       // Override to use refl + expt
         add_integrator_arguments();  // Add integrator-specific args
     }
 
-    void add_h5read_arguments() override {
+    void add_input_arguments() override {
         add_argument("--reflection", "-r")
           .metavar("strong.refl")
           .help("Input reflection table")
@@ -100,7 +100,7 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
           .help("Input experiment list")
           .action([&](const std::string &value) { _experiment_filepath = value; });
 
-        _activated_h5read = true;
+        _input_arguments_added = true;
     }
 
     auto const reflections() const -> std::string {

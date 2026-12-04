@@ -199,11 +199,11 @@ extern "C" void stop_processing(int sig) {
 class IntegratorArgumentParser : public CUDAArgumentParser {
   public:
     IntegratorArgumentParser() : CUDAArgumentParser() {
-        add_h5read_arguments();      // Override to use refl + expt
+        add_input_arguments();       // Override to use refl + expt
         add_integrator_arguments();  // Add integrator-specific args
     }
 
-    void add_h5read_arguments() override {
+    void add_input_arguments() override {
         add_argument("--reflection", "-r")
           .metavar("strong.refl")
           .help("Input reflection table")
@@ -219,7 +219,7 @@ class IntegratorArgumentParser : public CUDAArgumentParser {
           .help("Input images file")
           .action([&](const std::string &value) { _images_filepath = value; });
 
-        _activated_h5read = true;
+        _input_arguments_added = true;
     }
 
     auto const reflections() const -> std::string {

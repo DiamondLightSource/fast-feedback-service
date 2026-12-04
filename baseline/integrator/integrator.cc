@@ -54,11 +54,11 @@ enum class FGAlgorithm : uint8_t { Ellipsoid, Dials };
 class BaselineIntegratorArgumentParser : public FFSArgumentParser {
   public:
     BaselineIntegratorArgumentParser() : FFSArgumentParser() {
-        add_h5read_arguments();
+        add_input_arguments();
         add_integrator_arguments();
     }
 
-    void add_h5read_arguments() override {
+    void add_input_arguments() override {
         add_argument("reflection")
           .metavar("strong.refl")
           .help("Input reflection table")

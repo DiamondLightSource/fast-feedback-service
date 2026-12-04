@@ -271,23 +271,23 @@ class PipeHandler {
 class SpotfinderArgumentParser : public CUDAArgumentParser {
   public:
     SpotfinderArgumentParser() : CUDAArgumentParser() {
-        add_h5read_arguments();
+        add_input_arguments();
         add_spotfinder_arguments();
     }
 
-    // Override the HDF5 reading arguments
-    void add_h5read_arguments() override {
+    // The spotfinder takes a single input path
+    void add_input_arguments() override {
         add_argument("file")
           .metavar("FILE.nxs")
           .help("Path to a NeXus file, a stream directory, or a CBF file or template")
           .action([&](const std::string &val) { _filepath = val; });
 
-        _activated_h5read = true;
+        _input_arguments_added = true;
     }
 
     auto const file() const -> const std::string & {
-        if (!_activated_h5read) {
-            throw std::runtime_error("HDF5 reading arguments not activated");
+        if (!_input_arguments_added) {
+            throw std::runtime_error("Input arguments not added");
         }
         return _filepath;
     }
