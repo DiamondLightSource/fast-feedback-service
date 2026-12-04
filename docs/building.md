@@ -2,8 +2,8 @@
 
 ## Dependencies
 Everything the build needs is in [`conda/development/environment.yml`],
-which is the authoritative list: compilers, cmake, ninja, the HDF5 and
-Boost stack, and the `scikit-build-core` backend that pip builds through.
+which is the authoritative list: compilers, cmake, ninja, the HDF5
+stack, and the `scikit-build-core` backend that pip builds through.
 
 ```bash
 mamba env create -f conda/development/environment.yml -p ./ENV

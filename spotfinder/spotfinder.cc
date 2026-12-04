@@ -9,8 +9,6 @@
 #include <array>
 #include <atomic>
 #include <barrier>
-#include <boost/graph/adjacency_list.hpp>
-#include <boost/graph/connected_components.hpp>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -1017,9 +1015,10 @@ int main(int argc, char **argv) {
                         (*rotation_slices)[offset_image_num] =
                           std::move(connected_components_2d);
                     } else if (save_to_h5 | output_for_index) {
-                        std::vector<Reflection3D> reflections =
+                        SpotList spot_list =
                           connected_components_2d->find_2d_components(
                             min_spot_size, max_peak_centroid_separation);
+                        const auto &reflections = spot_list.spots;
                         for (const auto &r : reflections) {
                             auto [x, y, z] = r.center_of_mass();
                             centers_of_mass.push_back(x);
@@ -1289,8 +1288,9 @@ int main(int argc, char **argv) {
         }
 
         // Step 2: Call find_3d_components
-        auto reflections_3d = ConnectedComponents::find_3d_components(
-          slices, width, height, min_spot_size_3d, max_peak_centroid_separation);
+        SpotList spot_list_3d = ConnectedComponents::find_3d_components(
+          std::move(slices), min_spot_size_3d, max_peak_centroid_separation);
+        const auto &reflections_3d = spot_list_3d.spots;
 
         // Step 3: Output the 3D reflections
         logger.info(

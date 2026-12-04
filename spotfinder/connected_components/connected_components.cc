@@ -2,9 +2,10 @@
 
 #include <builtin_types.h>
 
-#include <boost/graph/adjacency_list.hpp>
-#include <boost/graph/connected_components.hpp>
+#include <algorithm>
 #include <cstdint>
+#include <numeric>
+#include <span>
 #include <tuple>
 #include <vector>
 
@@ -20,62 +21,38 @@ ConnectedComponents::ConnectedComponents(const uint8_t *result_image,
                                          const uint32_t height,
                                          const uint min_spot_size)
     : num_strong_pixels(0), num_strong_pixels_filtered(0) {
-    // Construct signals
+    const size_t num_pixels = static_cast<size_t>(width) * height;
+
+    // Count the strong pixels first, so the signals and the forest are
+    // allocated once at their final size. Each image's slice is kept for
+    // the whole sweep in rotation data, so growth slack would last too.
+    num_strong_pixels = std::count_if(
+      result_image, result_image + num_pixels, [](uint8_t m) { return m != 0; });
+    signals.reserve(num_strong_pixels);
+    sets = DisjointSets(num_strong_pixels);
+
+    // One raster scan collects the signals and joins each to its left and
+    // upper strong neighbours. above[x] is the element index of the strong
+    // pixel last seen in column x, read only when the pixel above is strong.
+    std::vector<uint32_t> above(width);
+    uint32_t element = 0;
     size_t k = 0;  // Linear index for the image
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x, ++k) {
-            if (result_image[k]) {  // Store only non-zero (signal) pixels
-                signals[k] = {x, y, std::nullopt, original_image[k], k};
-                ++num_strong_pixels;
+            if (!result_image[k]) continue;
+            signals.push_back({x, y, 0, original_image[k], k});
+            if (x > 0 && result_image[k - 1]) {
+                sets.join(element, element - 1);
             }
+            if (y > 0 && result_image[k - width]) {
+                sets.join(element, above[x]);
+            }
+            above[x] = element++;
         }
     }
-
-    // Build graph
-    build_graph(width, height);
 
     // Generate bounding boxes
     generate_boxes(width, height, min_spot_size);
-}
-
-/**
- * Build a graph from the pixel coordinates
- * 
- * The graph is built by iterating over the pixel coordinates and connecting
- * pixels that are adjacent to each other.
- */
-void ConnectedComponents::build_graph(const uint32_t width, const uint32_t height) {
-    size_t vertex_id = 0;
-
-    // First, add vertices to the graph
-    for (const auto &[linear_index, signal] : signals) {
-        // Store the mappings for the linear index to vertex ID and vice versa
-        index_to_vertex[linear_index] = vertex_id;
-        vertex_to_index[vertex_id] = linear_index;
-        ++vertex_id;
-
-        boost::add_vertex(graph);
-    }
-
-    // Add edges by checking neighbors
-    for (const auto &[linear_index, signal] : signals) {
-        size_t right_linear_index = linear_index + 1;      // Pixel to the right
-        size_t below_linear_index = linear_index + width;  // Pixel below
-
-        // Check and connect to the pixel on the right
-        if (signals.find(right_linear_index) != signals.end()) {
-            boost::add_edge(index_to_vertex[linear_index],
-                            index_to_vertex[right_linear_index],
-                            graph);
-        }
-
-        // Check and connect to the pixel below
-        if (signals.find(below_linear_index) != signals.end()) {
-            boost::add_edge(index_to_vertex[linear_index],
-                            index_to_vertex[below_linear_index],
-                            graph);
-        }
-    }
 }
 
 /**
@@ -87,27 +64,15 @@ void ConnectedComponents::build_graph(const uint32_t width, const uint32_t heigh
 void ConnectedComponents::generate_boxes(const uint32_t width,
                                          const uint32_t height,
                                          const uint32_t min_spot_size) {
-    auto labels = std::vector<int>(boost::num_vertices(graph));
-    auto num_labels = boost::connected_components(graph, labels.data());
+    auto [labels, num_labels] = sets.labels();
 
     // Initialize bounding boxes
     boxes = std::vector<Reflection>(num_labels, {width, height, 0, 0});
 
     // Iterate over the signals and update the bounding boxes
-    for (const auto &[linear_index, signal] : signals) {
-        // Retrieve the vertex index for this linear_index (linear_index -> vertex_id in build_graph)
-        auto vertex_it = index_to_vertex.find(linear_index);
-
-        if (vertex_it == index_to_vertex.end()) {
-            throw std::runtime_error(
-              fmt::format("Vertex ID not found for linear index {}", linear_index));
-        }
-
-        size_t vertex_id = vertex_it->second;  // Vertex ID in the graph
-
-        int label = labels[vertex_id];  // Label assigned to this vertex
-
-        auto &box = boxes[label];
+    for (size_t i = 0; i < signals.size(); ++i) {
+        const Signal &signal = signals[i];
+        auto &box = boxes[labels[i]];
         box.l = std::min(box.l, signal.x);
         box.r = std::max(box.r, signal.x);
         box.t = std::min(box.t, signal.y);
@@ -152,7 +117,7 @@ bool Reflection3D::is_signal_preferred(const Signal &candidate,
     auto distance_sq = [](const Signal &s, double cx, double cy, double cz) {
         double dx = (static_cast<double>(s.x) + 0.5) - cx;
         double dy = (static_cast<double>(s.y) + 0.5) - cy;
-        double dz = (static_cast<double>(s.z.value()) + 0.5) - cz;
+        double dz = (static_cast<double>(s.z) + 0.5) - cz;
         return dx * dx + dy * dy + dz * dz;
     };
 
@@ -166,8 +131,8 @@ bool Reflection3D::is_signal_preferred(const Signal &candidate,
     // ordering so the choice is independent of signal iteration order.
 
     // Compare z-coordinates first
-    if (candidate.z.value() != current.z.value()) {
-        return candidate.z.value() < current.z.value();
+    if (candidate.z != current.z) {
+        return candidate.z < current.z;
     }
 
     // If z is equal, compare y-coordinates
@@ -251,7 +216,7 @@ std::tuple<double, double, int> Reflection3D::variances_in_kabsch_space(
     for (const auto &signal : signals_) {
         double x = static_cast<double>(signal.x) + 0.5;
         double y = static_cast<double>(signal.y) + 0.5;
-        double z = static_cast<double>(signal.z.value()) + 0.5;
+        double z = static_cast<double>(signal.z) + 0.5;
         auto [xmm, ymm] = panel.px_to_mm(x, y);
         Vector3d s1p = panel.get_lab_coord(xmm, ymm);
         Vector3d delta_s1 = s1p - s1;
@@ -305,26 +270,63 @@ std::tuple<int, int> filter_reflections(std::vector<Reflection3D> &reflections,
     return std::make_tuple(n_filtered_by_spot_size, n_filtered_by_separation);
 }
 
-std::vector<Reflection3D> ConnectedComponents::find_2d_components(
+/**
+ * @brief Groups labelled pixels into a SpotList by a counting sort on the labels.
+ *
+ * for_each_pixel(emit) must call emit(signal, z) once per element of the
+ * labelled forest, in element order. Pixels keep that order within each
+ * spot, so every per-spot sum runs in the order the pixels were labelled.
+ */
+template <typename F>
+static SpotList group_by_spot(const std::vector<uint32_t> &labels,
+                              uint32_t num_labels,
+                              F for_each_pixel) {
+    // Start of each spot's run of pixels, with the total at the end
+    std::vector<size_t> starts(num_labels + 1, 0);
+    for (uint32_t label : labels) {
+        ++starts[label + 1];
+    }
+    std::partial_sum(starts.begin(), starts.end(), starts.begin());
+
+    // Copy each pixel to the next free place in its spot's run. The array
+    // is not written when allocated, so a page becomes resident only once a
+    // pixel lands in it.
+    SpotList result;
+    result.pixels = std::make_unique_for_overwrite<Signal[]>(labels.size());
+    std::vector<size_t> next(starts.begin(), starts.end() - 1);
+    size_t element = 0;
+    for_each_pixel([&](const Signal &signal, int z) {
+        Signal &pixel = result.pixels[next[labels[element++]]++];
+        pixel = signal;
+        pixel.z = z;
+    });
+
+    // One spot per run
+    std::span<const Signal> pixels(result.pixels.get(), labels.size());
+    result.spots.reserve(num_labels);
+    for (uint32_t label = 0; label < num_labels; ++label) {
+        result.spots.emplace_back(
+          pixels.subspan(starts[label], starts[label + 1] - starts[label]));
+    }
+    return result;
+}
+
+SpotList ConnectedComponents::find_2d_components(
   const uint min_spot_size,
   const float max_peak_centroid_separation) {
-    std::vector<int> labels(boost::num_vertices(graph));
-    uint num_labels = boost::connected_components(graph, labels.data());
-
-    std::vector<Reflection3D> reflections(num_labels);
-    auto z_index = 0;
-    for (auto &[linear_index, signal] : signals) {
-        size_t vertex_id = index_to_vertex.at(linear_index);
-        int label = labels[vertex_id];
-        auto &reflection = reflections[label];
-        signal.z = std::make_optional(z_index);
-        reflection.add_signal(signal);
-    }
+    // Group the pixels by spot, then free this image's copy of them
+    auto [labels, num_labels] = sets.labels();
+    SpotList result = group_by_spot(labels, num_labels, [&](auto emit) {
+        for (const Signal &signal : signals) {
+            emit(signal, 0);
+        }
+    });
+    std::vector<Signal>().swap(signals);
 
     int n_filtered_min_spot_size;
     int n_filtered_max_separation;
     std::tie(n_filtered_min_spot_size, n_filtered_max_separation) =
-      filter_reflections(reflections, min_spot_size, max_peak_centroid_separation);
+      filter_reflections(result.spots, min_spot_size, max_peak_centroid_separation);
     // Note, don't log min_spot_size filtering as an equivalent log is made during
     // the call to generate_boxes
     if (n_filtered_max_separation > 0) {
@@ -332,200 +334,91 @@ std::vector<Reflection3D> ConnectedComponents::find_2d_components(
                                 fmt::styled(n_filtered_max_separation, fmt_cyan),
                                 fmt::styled(max_peak_centroid_separation, fmt_cyan)));
     }
-    return reflections;
+    return result;
 }
 #pragma endregion 2D Connected Components
 
 #pragma region 3D Connected Components
-std::vector<Reflection3D> ConnectedComponents::find_3d_components(
-  const std::vector<std::unique_ptr<ConnectedComponents>> &slices,
-  const uint32_t width,
-  const uint32_t height,
+/**
+ * @brief Calls f(i, j) for each pixel strong in both a[i] and b[j].
+ *
+ * Both lists are in raster order, so one walk through them together finds
+ * every shared linear index. A per-pixel lookup table would do the same,
+ * but on a large detector its random accesses miss the cache when spots
+ * are sparse, while this walk reads both lists front to back.
+ */
+template <typename F>
+static void for_each_shared_pixel(const std::vector<Signal> &a,
+                                  const std::vector<Signal> &b,
+                                  F f) {
+    size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (a[i].linear_index < b[j].linear_index) {
+            ++i;
+        } else if (b[j].linear_index < a[i].linear_index) {
+            ++j;
+        } else {
+            f(i++, j++);
+        }
+    }
+}
+
+SpotList ConnectedComponents::find_3d_components(
+  std::vector<std::unique_ptr<ConnectedComponents>> slices,
   const uint min_spot_size,
   const float max_peak_centroid_separation) {
-    /*
-     * Initialize global containers for the 3D connected components
-     */
-    logger.debug("Initializing 3D connected components");
-    // Graph for the 3D connected components
-    boost::adjacency_list<boost::vecS, boost::vecS, boost::undirectedS> graph_3d;
-    // List to store each slice's mapping of linear_index -> global_vertex_id
-    std::vector<std::unordered_map<size_t, size_t>> local_to_global_vertex_maps;
-    // Global vertex ID counter starts at 0 and increments for each new vertex
-    size_t global_vertex_id = 0;
-
-    /*
-     * Start building the 3D graph. First we copy the precomputed vertices and edges
-     * from each slice's graph into the global 3D graph.
-     */
-    logger.debug("Building 3D graph");
+    // Allocate the 3D forest once for every strong pixel in the sweep
+    size_t num_pixels = 0;
     for (const auto &slice : slices) {
-        // Get the slice's graph and vertex map
-        const auto &graph = slice->get_graph();
-        const auto &signals = slice->get_signals();
-
-        // 2D linear_index -> global_vertex_id map for this slice
-        std::unordered_map<size_t, size_t> local_to_global;
-
-        // Add each vertex from the slice's graph to the global graph
-        for (const auto &[linear_index, signal] : signals) {
-            // Add the vertex to the global graph
-            local_to_global[linear_index] = global_vertex_id++;
-            boost::add_vertex(graph_3d);
-        }
-
-        // Move the local_to_global map to the global list
-        local_to_global_vertex_maps.push_back(std::move(local_to_global));
+        num_pixels += slice->get_sets().size();
     }
+    DisjointSets sets_3d;
+    sets_3d.reserve(num_pixels);
 
-    /*
-     * We then copy the pre-computed edges from each slice's graph to the 3D graph.
-     */
-    logger.debug("Copying edges to 3D graph");
-    // Iterate over each slice and copy the edges to the 3D graph
-    for (size_t i = 0; i < slices.size(); ++i) {
-        // Current slice's 2d graph
-        const auto &graph_2d = slices[i]->get_graph();
-        // Current slice's vertex id -> linear index map
-        const auto &vertex_to_index = slices[i]->get_vertex_to_index();
-
-        // logger.trace("Copying edges from slice {}", i);
-
-        // Iterate over the edges in the slice's graph
-        for (const auto &edge : boost::make_iterator_range(boost::edges(graph_2d))) {
-            // Get the source and target vertices for the edge
-            auto source_vertex = boost::source(edge, graph_2d);
-            auto target_vertex = boost::target(edge, graph_2d);
-
-            // Retrieve the original linear indices
-            size_t source_linear_index = vertex_to_index.at(source_vertex);
-            size_t target_linear_index = vertex_to_index.at(target_vertex);
-
-            // Get the global vertex IDs
-            size_t source_global_id =
-              local_to_global_vertex_maps[i][source_linear_index];
-            size_t target_global_id =
-              local_to_global_vertex_maps[i][target_linear_index];
-
-            // Add the edge to the 3D graph
-            boost::add_edge(source_global_id, target_global_id, graph_3d);
-        }
-    }
-
-    /*
-     * Next, we add inter-slice connectivity to the 3D graph. This is done by
-     * iterating over the local_to_global_vertex_maps and connecting vertices
-     * that correspond to the same pixel in adjacent slices.
-     */
-    logger.debug("Adding inter-slice connectivity");
-    // Loop through all slices except the last one
-    for (size_t i = 0; i + 1 < slices.size(); ++i) {
-        const auto &current_vertex_map =
-          local_to_global_vertex_maps[i];  // Current slice
-        const auto &next_vertex_map = local_to_global_vertex_maps[i + 1];  // Next slice
-
-        // Iterate over the vertices in the current slice
-        for (const auto &[current_linear_index, current_global_id] :
-             current_vertex_map) {
-            // Check if the corresponding vertex exists in the next slice
-            auto iterated_vertex = next_vertex_map.find(current_linear_index);
-            // If it exists, connect the vertices in the 3D graph
-            if (iterated_vertex != next_vertex_map.end()) {
-                // Connect the vertices in the 3D graph
-                size_t next_global_id =
-                  iterated_vertex->second;  // Get the global id from the vertex map
-                boost::add_edge(current_global_id, next_global_id, graph_3d);
-            }
-        }
-    }
-
-    /*
-     * Now that we have constructed the 3D graph, we can perform connected components
-     * analysis to find the 3D connected components.
-     */
-    logger.debug("Performing 3D connected components analysis");
-    /*
-     * Label vector for connected components. This matches vertex ids
-     * to connected component labels.
-     */
-    std::vector<int> labels(boost::num_vertices(graph_3d));
-
-    // Perform connected components analysis on the 3D graph 📈
-    uint num_labels = boost::connected_components(graph_3d, labels.data());
-
-    /*
-     * Group the 3D connected components by their labels and compute the bounding boxes
-     * and weighted centers of mass for each component. We do this by creating a map
-     * of labels to vectors of global vertex IDs, and then iterating over each map
-     * entry to compute the bounding box and center of mass.
-     */
-    logger.debug("Grouping 3D connected components");
-
-    // Map of labels -> list of global vertices for each label
-    std::unordered_map<int, std::vector<size_t>> label_to_vertices;
-    for (size_t i = 0; i < labels.size(); ++i) {
-        // Add the vertex to the label's list
-        label_to_vertices[labels[i]].push_back(i);
-    }
-
-    std::vector<Reflection3D> reflections_3d(num_labels);  // List of 3D reflections
-
-    /*
-     * Iterate through each slice. The index corresponds to the
-     * z-coordinate in this 3-D stack of slices. Order of these
-     * slices should have been preserved during the construction
-     * of the slice list.
-     */
+    // Stack the slice forests in z order, so slice z occupies elements
+    // offsets[z] onwards in the raster order of its signals and its 2D
+    // joins carry over, then join each slice to the one before it
+    logger.debug("Stacking 2D forests into 3D");
+    std::vector<uint32_t> offsets;
+    offsets.reserve(slices.size());
     for (size_t z = 0; z < slices.size(); ++z) {
-        // Current working slice
-        const auto &slice = slices[z];
-        // All signals in the slice
-        auto &signals = slice->get_signals();  // Not const because we need to update z
-        // Slice index to vertex mapping
-        const auto &index_to_vertex = slice->get_index_to_vertex();
-
-        /*
-         * Iterate through each signal in the slice and update its 3D
-         * reflection with the corresponding label from the 3D connected
-         * components analysis.
-         */
-        for (auto &[linear_index, signal] : signals) {
-            const auto &local_to_global_vertex_map = local_to_global_vertex_maps[z];
-            // Retrieve the vertex ID for this linear index
-            auto vertex_it = local_to_global_vertex_map.find(linear_index);
-
-            if (vertex_it == local_to_global_vertex_map.end()) {
-                throw std::runtime_error(
-                  fmt::format("Vertex ID not found for linear index {}", linear_index));
-            }
-
-            size_t vertex_id = vertex_it->second;  // Vertex ID in the 3D graph
-
-            // Get the label for this vertex
-            int label = labels[vertex_id];
-
-            // Get the reflection for this label
-            auto &reflection = reflections_3d[label];
-
-            // Add z-index to the signal
-            signal.z = std::make_optional(z);
-
-            // Update the reflection with the signal
-            reflection.add_signal(signal);
-        }
+        offsets.push_back(static_cast<uint32_t>(sets_3d.size()));
+        sets_3d.append(slices[z]->get_sets());
+        if (z == 0) continue;
+        for_each_shared_pixel(slices[z - 1]->get_signals(),
+                              slices[z]->get_signals(),
+                              [&](size_t i, size_t j) {
+                                  sets_3d.join(offsets[z - 1] + i, offsets[z] + j);
+                              });
     }
+
+    // Label the 3D forest, which is then no longer needed
+    logger.debug("Labelling 3D connected components");
+    auto [labels, num_labels] = sets_3d.labels();
+    sets_3d = DisjointSets();
+
+    // Group the pixels by spot with z set to the slice index, freeing each
+    // slice once its pixels are copied
+    SpotList result = group_by_spot(labels, num_labels, [&](auto emit) {
+        for (size_t z = 0; z < slices.size(); ++z) {
+            for (const Signal &signal : slices[z]->get_signals()) {
+                emit(signal, static_cast<int>(z));
+            }
+            slices[z].reset();
+        }
+    });
 
     /*
      * Finally, filter the reflections based on the minimum spot size and
      * maximum peak centroid separation. Then return the filtered reflections.
      */
-    uint initial_spot_count = reflections_3d.size();
+    uint initial_spot_count = result.spots.size();
     logger.info(
       fmt::format("Calculated {} spots", fmt::styled(initial_spot_count, fmt_cyan)));
     int n_filtered_min_spot_size;
     int n_filtered_max_separation;
     std::tie(n_filtered_min_spot_size, n_filtered_max_separation) =
-      filter_reflections(reflections_3d, min_spot_size, max_peak_centroid_separation);
+      filter_reflections(result.spots, min_spot_size, max_peak_centroid_separation);
     if (n_filtered_min_spot_size > 0) {
         logger.info(fmt::format("Filtered {} spots with size < {} pixels",
                                 fmt::styled(n_filtered_min_spot_size, fmt_cyan),
@@ -536,6 +429,6 @@ std::vector<Reflection3D> ConnectedComponents::find_3d_components(
                                 fmt::styled(n_filtered_max_separation, fmt_cyan),
                                 fmt::styled(max_peak_centroid_separation, fmt_cyan)));
     }
-    return reflections_3d;
+    return result;
 }
 #pragma endregion 3D Connected Components
