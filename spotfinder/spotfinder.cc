@@ -17,6 +17,7 @@
 #include <csignal>
 #include <cstdio>
 #include <dx2/detector.hpp>
+#include <dx2/image/h5_image_source.hpp>
 #include <dx2/reflection.hpp>
 #include <dx2/scan.hpp>
 #include <iostream>
@@ -73,6 +74,26 @@ extern "C" void stop_processing(int sig) {
 bool are_close(float a, float b, float tolerance) {
     return std::fabs(a - b) < tolerance;
 }
+
+/**
+ * @brief Where a run's images come from.
+ *
+ * Exactly one member is set. NeXus files read through dx2; shared memory, CBF and the
+ * generated sample images still read through the old reader.
+ */
+struct PixelSource {
+    dx2::H5ImageSource *nexus = nullptr;
+    Reader *legacy = nullptr;
+
+    /// The number of images the source holds now; a file being written grows
+    size_t num_frames() const {
+        return nexus ? nexus->num_frames() : legacy->get_number_of_images();
+    }
+    /// The image shape as {slow, fast}, in PIXELS
+    std::array<size_t, 2> shape() const {
+        return nexus ? nexus->shape() : legacy->image_shape();
+    }
+};
 
 /**
  * @brief The metadata of a source that still reads through the old reader.
@@ -467,7 +488,7 @@ struct SpotfinderOptions {
 template <typename pixel_t>
 int run(const SpotfinderOptions &options,
         const ImageMetadata &metadata,
-        Reader &reader);
+        PixelSource source);
 
 int main(int argc, char **argv) {
     // Banner for interactive runs only
@@ -524,6 +545,7 @@ int main(int argc, char **argv) {
       parser.get<float>("max-peak-centroid-separation");
 
     std::unique_ptr<Reader> reader_ptr;
+    std::unique_ptr<dx2::H5ImageSource> nexus_ptr;
 
     // Wait for read-readiness
     // Firstly: That the path exists at all
@@ -559,13 +581,27 @@ int main(int argc, char **argv) {
     } else if (std::filesystem::is_directory(file)) {
         wait_for_ready_for_read(file, is_ready_for_read<SHMRead>, wait_timeout);
         reader_ptr = std::make_unique<SHMRead>(file);
+    } else if (file.empty()) {
+        // No file: the old reader's generated sample images
+        reader_ptr = std::make_unique<H5Read>();
     } else {
-        wait_for_ready_for_read(file, is_ready_for_read<H5Read>, wait_timeout);
-        reader_ptr =
-          file.empty() ? std::make_unique<H5Read>() : std::make_unique<H5Read>(file);
+        // A virtual dataset opens from the master alone. Other layouts hold their shape
+        // in the data files, so the open is retried until the first one is written. The
+        // file is always opened for reading while it grows.
+        wait_for_ready_for_read(
+          file,
+          [&](const std::string &path) {
+              try {
+                  nexus_ptr = std::make_unique<dx2::H5ImageSource>(
+                    path, dx2::H5ImageSource::Options{.swmr = true});
+                  return true;
+              } catch (const dx2::FileNotFound &) {
+                  return false;
+              }
+          },
+          wait_timeout);
     }
-    // Bind this as a reference
-    Reader &reader = *reader_ptr;
+    const PixelSource source{.nexus = nexus_ptr.get(), .legacy = reader_ptr.get()};
 
     const SpotfinderOptions options{
       .file = file,
@@ -594,15 +630,30 @@ int main(int argc, char **argv) {
                       : std::nullopt,
     };
 
-    const ImageMetadata metadata = metadata_from_reader(reader);
+    const ImageMetadata metadata =
+      nexus_ptr ? read_nexus_metadata(*nexus_ptr) : metadata_from_reader(*reader_ptr);
 
-    // The pixel type is fixed for the run by the width the reader reports
-    const size_t bytes_per_pixel = reader.get_element_size();
+    // The pixel type is fixed for the run by what the source reports. The kernels are
+    // instantiated for unsigned 16- and 32-bit counts only.
+    if (nexus_ptr) {
+        switch (nexus_ptr->pixel_type()) {
+        case dx2::PixelType::UInt16:
+            return run<uint16_t>(options, metadata, source);
+        case dx2::PixelType::UInt32:
+            return run<uint32_t>(options, metadata, source);
+        default:
+            logger.error(
+              "Image data is {}; only uint16 and uint32 pixels are supported",
+              dx2::pixel_type_name(nexus_ptr->pixel_type()));
+            return 1;
+        }
+    }
+    const size_t bytes_per_pixel = reader_ptr->get_element_size();
     switch (bytes_per_pixel) {
     case sizeof(uint16_t):
-        return run<uint16_t>(options, metadata, reader);
+        return run<uint16_t>(options, metadata, source);
     case sizeof(uint32_t):
-        return run<uint32_t>(options, metadata, reader);
+        return run<uint32_t>(options, metadata, source);
     default:
         logger.error("Image data is {}-bit; only 16- and 32-bit pixels are supported",
                      bytes_per_pixel * 8);
@@ -621,19 +672,19 @@ int main(int argc, char **argv) {
  * @tparam pixel_t The pixel type of the reader's images.
  * @param options The run's options, as read from the command line.
  * @param metadata The geometry, beam, scan and mask of the images.
- * @param reader The open image source.
+ * @param source The open image source.
  * @return The process exit code.
  */
 template <typename pixel_t>
 int run(const SpotfinderOptions &options,
         const ImageMetadata &metadata,
-        Reader &reader) {
+        PixelSource source) {
     auto reader_mutex = std::mutex{};
     uint32_t num_images =
-      options.num_images ? *options.num_images : reader.get_number_of_images();
+      options.num_images ? *options.num_images : source.num_frames();
 
-    uint32_t height = reader.image_shape()[0];
-    uint32_t width = reader.image_shape()[1];
+    uint32_t height = source.shape()[0];
+    uint32_t width = source.shape()[1];
     // The reader reports the range in a type wide enough for both 16- and
     // 32-bit data, while the kernels take the maximum as a pixel_t. A file
     // declaring more than pixel_t can hold caps at pixel_t's maximum rather
@@ -857,7 +908,8 @@ int run(const SpotfinderOptions &options,
 
     auto png_write_mutex = std::mutex{};
 
-    double time_waiting_for_images = 0.0;
+    // Summed over the worker threads, so concurrent waits each count
+    std::atomic<double> time_waiting_for_images = 0.0;
 
     // Create a PipeHandler object if the pipe file descriptor is provided
     std::unique_ptr<PipeHandler> pipeHandler = nullptr;
@@ -933,7 +985,7 @@ int run(const SpotfinderOptions &options,
             CudaEvent start, copy, post, postcopy, end;
 
             // Get the time the lastimage was received to avoid waiting for too long
-            auto last_image_received = std::chrono::high_resolution_clock::now();
+            auto last_image_received = std::chrono::steady_clock::now();
 
             while (!stop_token.stop_requested()) {
                 auto image_num = next_image.fetch_add(1);
@@ -942,101 +994,139 @@ int run(const SpotfinderOptions &options,
                 }
                 auto offset_image_num = image_num + options.start_index;
                 try {
-                    {
-                        // TODO:
-                        //  - Counting time like this does not work efficiently
-                        //    because it might not be the "next" image that
-                        //    gets the lock.
-
-                        // Lock so we don't duplicate wait count, and also
-                        // because we don't know if the HDF5 function is threadsafe
-                        std::scoped_lock lock(reader_mutex);
-                        auto swmr_wait_start_time =
-                          std::chrono::high_resolution_clock::now();
-
-                        // Check that our image is available and wait if not
-                        while (!reader.is_image_available(offset_image_num)
-                               && !stop_token.stop_requested()) {
-                            auto current_time =
-                              std::chrono::high_resolution_clock::now();
-                            auto elapsed_wait_time =
-                              std::chrono::duration_cast<std::chrono::duration<double>>(
-                                current_time - last_image_received)
-                                .count();
-
-                            if (elapsed_wait_time > options.wait_timeout) {
+#pragma region Decompression
+                    if (source.nexus) {
+                        // Wait for the frame with what is left of the time allowed since
+                        // this thread last saw one arrive
+                        const auto wait_start = std::chrono::steady_clock::now();
+                        const auto allowed =
+                          std::chrono::duration<double>(options.wait_timeout);
+                        const auto remaining =
+                          std::chrono::duration_cast<std::chrono::milliseconds>(
+                            allowed - (wait_start - last_image_received));
+                        if (!source.nexus->wait_for_frame(
+                              offset_image_num,
+                              std::max(remaining, std::chrono::milliseconds{0}),
+                              stop_token)) {
+                            if (!stop_token.stop_requested()) {
                                 logger.warn("Timeout waiting for image {}",
                                             offset_image_num);
                                 global_stop.request_stop();
+                            }
+                            break;
+                        }
+                        last_image_received = std::chrono::steady_clock::now();
+                        time_waiting_for_images += std::chrono::duration<double>(
+                                                     last_image_received - wait_start)
+                                                     .count();
+
+                        // dx2 reads and decodes straight into the pinned buffer
+                        source.nexus->read_frame_into(
+                          offset_image_num,
+                          dx2::FrameView{
+                            std::as_writable_bytes(std::span{
+                              host_image.get(), static_cast<size_t>(width) * height}),
+                            dx2::pixel_type_of_v<pixel_t>,
+                            {height, width}});
+                    } else {
+                        Reader &reader = *source.legacy;
+                        {
+                            // TODO:
+                            //  - Counting time like this does not work efficiently
+                            //    because it might not be the "next" image that
+                            //    gets the lock.
+
+                            // Lock so we don't duplicate wait count, and also
+                            // because we don't know if the HDF5 function is threadsafe
+                            std::scoped_lock lock(reader_mutex);
+                            auto swmr_wait_start_time =
+                              std::chrono::high_resolution_clock::now();
+
+                            // Check that our image is available and wait if not
+                            while (!reader.is_image_available(offset_image_num)
+                                   && !stop_token.stop_requested()) {
+                                auto current_time = std::chrono::steady_clock::now();
+                                auto elapsed_wait_time =
+                                  std::chrono::duration_cast<
+                                    std::chrono::duration<double>>(
+                                    current_time - last_image_received)
+                                    .count();
+
+                                if (elapsed_wait_time > options.wait_timeout) {
+                                    logger.warn("Timeout waiting for image {}",
+                                                offset_image_num);
+                                    global_stop.request_stop();
+                                    break;
+                                }
+
+                                // Sleep for a bit to avoid busy-waiting
+                                std::this_thread::sleep_for(100ms);
+                            }
+
+                            if (stop_token.stop_requested()) {
                                 break;
                             }
 
-                            // Sleep for a bit to avoid busy-waiting
-                            std::this_thread::sleep_for(100ms);
-                        }
+                            // If the image is available, update the last image received time
+                            last_image_received = std::chrono::steady_clock::now();
 
-                        if (stop_token.stop_requested()) {
+                            time_waiting_for_images +=
+                              std::chrono::duration_cast<std::chrono::duration<double>>(
+                                std::chrono::high_resolution_clock::now()
+                                - swmr_wait_start_time)
+                                .count();
+                        }
+                        // Sized buffer for the actual data read from file
+                        std::span<uint8_t> buffer;
+                        // Fetch the image data from the reader.. loop in case we need to wait
+                        while (true) {
+                            {
+                                std::scoped_lock lock(reader_mutex);
+                                buffer = reader.get_raw_chunk(offset_image_num,
+                                                              raw_chunk_buffer);
+                            }
+                            // /dev/shm we might not have an atomic write
+                            if (buffer.size() == 0) {
+                                logger.warn(
+                                  "\033[1mRace Condition?!?? Got buffer size 0 for "
+                                  "image "
+                                  "{}. Sleeping.\033[0m",
+                                  image_num);
+                                std::this_thread::sleep_for(100ms);
+                                continue;
+                            }
                             break;
                         }
 
-                        // If the image is available, update the last image received time
-                        last_image_received = std::chrono::high_resolution_clock::now();
-
-                        time_waiting_for_images +=
-                          std::chrono::duration_cast<std::chrono::duration<double>>(
-                            std::chrono::high_resolution_clock::now()
-                            - swmr_wait_start_time)
-                            .count();
-                    }
-                    // Sized buffer for the actual data read from file
-                    std::span<uint8_t> buffer;
-                    // Fetch the image data from the reader.. loop in case we need to wait
-                    while (true) {
-                        {
-                            std::scoped_lock lock(reader_mutex);
-                            buffer =
-                              reader.get_raw_chunk(offset_image_num, raw_chunk_buffer);
+                        // Decompress this data, outside of the mutex.
+                        // We do this here rather than in the reader, because we
+                        // anticipate that we will want to eventually offload
+                        // the decompression
+                        switch (reader.get_raw_chunk_compression()) {
+                        case Reader::ChunkCompression::BITSHUFFLE_LZ4: {
+                            const int64_t consumed =
+                              bshuf_decompress_lz4(buffer.data() + 12,
+                                                   host_image.get(),
+                                                   width * height,
+                                                   sizeof(pixel_t),
+                                                   0);
+                            if (consumed < 0) {
+                                throw image_decode_error(fmt::format(
+                                  "bitshuffle/LZ4 decompression of image {} "
+                                  "failed with code {}",
+                                  offset_image_num,
+                                  consumed));
+                            }
+                            break;
                         }
-                        // /dev/shm we might not have an atomic write
-                        if (buffer.size() == 0) {
-                            logger.warn(
-                              "\033[1mRace Condition?!?? Got buffer size 0 for image "
-                              "{}. Sleeping.\033[0m",
-                              image_num);
-                            std::this_thread::sleep_for(100ms);
-                            continue;
+                        case Reader::ChunkCompression::BYTE_OFFSET_32:
+                            decompress_byte_offset<pixel_t>(
+                              buffer,
+                              {host_image.get(),
+                               static_cast<std::span<pixel_t>::size_type>(width
+                                                                          * height)});
+                            break;
                         }
-                        break;
-                    }
-
-#pragma region Decompression
-                    // Decompress this data, outside of the mutex.
-                    // We do this here rather than in the reader, because we
-                    // anticipate that we will want to eventually offload
-                    // the decompression
-                    switch (reader.get_raw_chunk_compression()) {
-                    case Reader::ChunkCompression::BITSHUFFLE_LZ4: {
-                        const int64_t consumed =
-                          bshuf_decompress_lz4(buffer.data() + 12,
-                                               host_image.get(),
-                                               width * height,
-                                               sizeof(pixel_t),
-                                               0);
-                        if (consumed < 0) {
-                            throw image_decode_error(
-                              fmt::format("bitshuffle/LZ4 decompression of image {} "
-                                          "failed with code {}",
-                                          offset_image_num,
-                                          consumed));
-                        }
-                        break;
-                    }
-                    case Reader::ChunkCompression::BYTE_OFFSET_32:
-                        decompress_byte_offset<pixel_t>(
-                          buffer,
-                          {host_image.get(),
-                           static_cast<std::span<pixel_t>::size_type>(width * height)});
-                        break;
                     }
 
                     start.record(stream);
@@ -1639,10 +1729,10 @@ int run(const SpotfinderOptions &options,
       height);
     if (time_waiting_for_images < 10) {
         fmt::print("Total time waiting for images to appear: {:.0f} ms\n",
-                   time_waiting_for_images * 1000);
+                   time_waiting_for_images.load() * 1000);
     } else {
         fmt::print("Total time waiting for images to appear: {:.2f} s\n",
-                   time_waiting_for_images);
+                   time_waiting_for_images.load());
     }
 
     // Exit codes 16 and 32 are reserved for the pixel width handshake with

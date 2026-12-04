@@ -22,7 +22,6 @@ target_link_libraries(spotfinder
     argparse
     standalone
     LZ4::LZ4
-    Bitshuffle::bitshuffle
     CUDA::cudart
     Boost::graph
     lodepng
@@ -34,6 +33,13 @@ target_link_libraries(spotfinder
     ffs_image
     ffs_cli
     cuda_parser
+)
+
+# dx2 carries the only copy of bitshuffle in the program. The shared memory path still
+# calls it directly, so the header is taken from the package and the definitions from
+# dx2; linking the package's library as well would define every symbol twice.
+target_include_directories(spotfinder PRIVATE
+    $<TARGET_PROPERTY:Bitshuffle::bitshuffle,INTERFACE_INCLUDE_DIRECTORIES>
 )
 
 set_property(TARGET spotfinder PROPERTY CUDA_SEPARABLE_COMPILATION ON)
