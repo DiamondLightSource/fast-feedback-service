@@ -296,48 +296,59 @@ std::vector<Reflection3D> ConnectedComponents::find_2d_components(
 #pragma endregion 2D Connected Components
 
 #pragma region 3D Connected Components
+/**
+ * @brief Calls f(i, j) for each pixel strong in both a[i] and b[j].
+ *
+ * Both lists are in raster order, so one walk through them together finds
+ * every shared linear index. A per-pixel lookup table would do the same,
+ * but on a large detector its random accesses miss the cache when spots
+ * are sparse, while this walk reads both lists front to back.
+ */
+template <typename F>
+static void for_each_shared_pixel(const std::vector<Signal> &a,
+                                  const std::vector<Signal> &b,
+                                  F f) {
+    size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (a[i].linear_index < b[j].linear_index) {
+            ++i;
+        } else if (b[j].linear_index < a[i].linear_index) {
+            ++j;
+        } else {
+            f(i++, j++);
+        }
+    }
+}
+
 std::vector<Reflection3D> ConnectedComponents::find_3d_components(
   const std::vector<std::unique_ptr<ConnectedComponents>> &slices,
   const uint32_t width,
   const uint32_t height,
   const uint min_spot_size,
   const float max_peak_centroid_separation) {
-    // Stack the slice forests in z order. Slice z occupies elements
-    // offsets[z] onwards of the 3D forest, in the same raster order as its
-    // signals, so the 2D joins carry over without being repeated.
-    logger.debug("Stacking 2D forests into 3D");
+    // Allocate the 3D forest once for every strong pixel in the sweep
     size_t num_pixels = 0;
     for (const auto &slice : slices) {
         num_pixels += slice->get_sets().size();
     }
     DisjointSets sets_3d;
     sets_3d.reserve(num_pixels);
-    std::vector<size_t> offsets;
-    offsets.reserve(slices.size());
-    for (const auto &slice : slices) {
-        offsets.push_back(sets_3d.size());
-        sets_3d.append(slice->get_sets());
-    }
 
-    // Join each strong pixel to the same pixel in the next slice. Both
-    // signal lists are sorted by linear index, so one merge-like walk finds
-    // every pixel strong in both.
-    logger.debug("Joining adjacent slices");
-    for (size_t z = 0; z + 1 < slices.size(); ++z) {
-        const auto &current = slices[z]->get_signals();
-        const auto &next = slices[z + 1]->get_signals();
-        size_t i = 0, j = 0;
-        while (i < current.size() && j < next.size()) {
-            if (current[i].linear_index < next[j].linear_index) {
-                ++i;
-            } else if (next[j].linear_index < current[i].linear_index) {
-                ++j;
-            } else {
-                sets_3d.join(offsets[z] + i, offsets[z + 1] + j);
-                ++i;
-                ++j;
-            }
-        }
+    // Stack the slice forests in z order, so slice z occupies elements
+    // offsets[z] onwards in the raster order of its signals and its 2D
+    // joins carry over, then join each slice to the one before it
+    logger.debug("Stacking 2D forests into 3D");
+    std::vector<uint32_t> offsets;
+    offsets.reserve(slices.size());
+    for (size_t z = 0; z < slices.size(); ++z) {
+        offsets.push_back(static_cast<uint32_t>(sets_3d.size()));
+        sets_3d.append(slices[z]->get_sets());
+        if (z == 0) continue;
+        for_each_shared_pixel(slices[z - 1]->get_signals(),
+                              slices[z]->get_signals(),
+                              [&](size_t i, size_t j) {
+                                  sets_3d.join(offsets[z - 1] + i, offsets[z] + j);
+                              });
     }
 
     // Label the 3D forest and gather each spot's signals, setting each
