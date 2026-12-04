@@ -5,8 +5,8 @@
  *
  * Tests that 2D labelling joins pixels only to neighbours on the
  * detector, not to neighbours in raster order, and that 2D and 3D
- * labelling give the same spots, in the same order, as
- * boost::connected_components over the same pixels.
+ * labelling give the spots of each drawing in drawn_spots.hpp, in the
+ * order drawn.
  *
  * Tests tie-breaking in peak_centroid_distance(): when several pixels
  * share the maximum intensity, the peak is the pixel nearest the
@@ -17,15 +17,14 @@
 
 #include <gtest/gtest.h>
 
-#include <boost/graph/adjacency_list.hpp>
-#include <boost/graph/connected_components.hpp>
 #include <climits>
 #include <cmath>
 #include <memory>
-#include <random>
+#include <string>
 #include <vector>
 
 #include "connected_components.hpp"
+#include "drawn_spots.hpp"
 
 namespace {
 
@@ -54,7 +53,8 @@ float distance_to_com(uint32_t x,
 // path.
 TEST(ReflectionPeakSelection, UniqueMaximum) {
     std::vector<Signal> pixels = {
-      make_signal(0, 0, 2), make_signal(3, 0, 8),  // unique maximum
+      make_signal(0, 0, 2),
+      make_signal(3, 0, 8),  // unique maximum
     };
     Reflection3D reflection(pixels);
 
@@ -120,31 +120,6 @@ TEST(ConnectedComponents2D, RowEndDoesNotJoinNextRowStart) {
 
 namespace {
 
-/// A random stack of images: strong-pixel mask and intensities, z-major.
-struct Stack {
-    uint32_t width, height, depth;
-    std::vector<uint8_t> mask;
-    std::vector<pixel_t> image;
-
-    size_t frame() const {
-        return static_cast<size_t>(width) * height;
-    }
-};
-
-Stack random_stack(uint32_t width, uint32_t height, uint32_t depth, double fill) {
-    Stack stack{width, height, depth, {}, {}};
-    std::mt19937 rng(20261204);
-    std::bernoulli_distribution strong(fill);
-    std::uniform_int_distribution<int> value(1, 100);
-    stack.mask.resize(stack.frame() * depth);
-    stack.image.resize(stack.frame() * depth);
-    for (size_t k = 0; k < stack.mask.size(); ++k) {
-        stack.mask[k] = strong(rng);
-        stack.image[k] = value(rng);
-    }
-    return stack;
-}
-
 /// What a spot should be: its size, total intensity and bounding box.
 struct ExpectedSpot {
     int num_pixels = 0, intensity = 0;
@@ -152,44 +127,25 @@ struct ExpectedSpot {
     int z_min = INT_MAX, z_max = INT_MIN;
 };
 
-/// The spots boost::connected_components finds in the stack, in its order,
-/// joining each strong pixel to its right, lower and next-image neighbours.
-std::vector<ExpectedSpot> boost_spots(const Stack &stack) {
-    const auto &mask = stack.mask;
-    const size_t frame = stack.frame();
+/// Intensity of the pixel at z-major index k, varied so that spots of the
+/// same size do not have the same total.
+pixel_t intensity_at(size_t k) {
+    return static_cast<pixel_t>(k % 7 + 1);
+}
 
-    // One vertex per strong pixel, in z-major raster order
-    std::vector<int64_t> vertex(mask.size(), -1);
-    int64_t n = 0;
-    for (size_t k = 0; k < mask.size(); ++k) {
-        if (mask[k]) vertex[k] = n++;
-    }
-    boost::adjacency_list<boost::vecS, boost::vecS, boost::undirectedS> graph(n);
-    for (size_t k = 0; k < mask.size(); ++k) {
-        if (!mask[k]) continue;
-        uint32_t x = k % stack.width;
-        uint32_t y = (k % frame) / stack.width;
-        uint32_t z = k / frame;
-        if (x + 1 < stack.width && mask[k + 1])
-            boost::add_edge(vertex[k], vertex[k + 1], graph);
-        if (y + 1 < stack.height && mask[k + stack.width])
-            boost::add_edge(vertex[k], vertex[k + stack.width], graph);
-        if (z + 1 < stack.depth && mask[k + frame])
-            boost::add_edge(vertex[k], vertex[k + frame], graph);
-    }
-    std::vector<int> labels(n);
-    int num_spots = boost::connected_components(graph, labels.data());
-
-    // Size, intensity and bounding box of each labelled spot
-    std::vector<ExpectedSpot> expected(num_spots);
-    for (size_t k = 0; k < mask.size(); ++k) {
-        if (!mask[k]) continue;
-        ExpectedSpot &spot = expected[labels[vertex[k]]];
+/// The spots a drawn stack must produce, in order.
+std::vector<ExpectedSpot> expected_spots(const DrawnStack &stack) {
+    const size_t frame = static_cast<size_t>(stack.width) * stack.height;
+    std::vector<ExpectedSpot> expected(stack.num_spots);
+    size_t strong = 0;
+    for (size_t k = 0; k < stack.mask.size(); ++k) {
+        if (!stack.mask[k]) continue;
+        ExpectedSpot &spot = expected[stack.labels[strong++]];
         uint32_t x = k % stack.width;
         uint32_t y = (k % frame) / stack.width;
         int z = k / frame;
         ++spot.num_pixels;
-        spot.intensity += stack.image[k];
+        spot.intensity += intensity_at(k);
         spot.x_min = std::min(spot.x_min, x);
         spot.x_max = std::max(spot.x_max, x);
         spot.y_min = std::min(spot.y_min, y);
@@ -203,14 +159,14 @@ std::vector<ExpectedSpot> boost_spots(const Stack &stack) {
 /// Compares spots with the expected ones position by position.
 void expect_same_spots(const std::vector<Reflection3D> &spots,
                        const std::vector<ExpectedSpot> &expected) {
-    ASSERT_EQ(spots.size(), expected.size()) << "number of spots differs from boost";
+    ASSERT_EQ(spots.size(), expected.size()) << "number of spots differs";
     for (size_t i = 0; i < spots.size(); ++i) {
         const auto &spot = spots[i];
         const auto &want = expected[i];
         ASSERT_EQ(spot.get_num_pixels(), want.num_pixels)
-          << "pixel count of spot " << i << " differs from boost";
+          << "pixel count of spot " << i << " differs";
         ASSERT_EQ(spot.total_intensity(), want.intensity)
-          << "total intensity of spot " << i << " differs from boost";
+          << "total intensity of spot " << i << " differs";
         ASSERT_EQ(spot.get_x_min(), want.x_min) << "x_min of spot " << i << " differs";
         ASSERT_EQ(spot.get_x_max(), want.x_max) << "x_max of spot " << i << " differs";
         ASSERT_EQ(spot.get_y_min(), want.y_min) << "y_min of spot " << i << " differs";
@@ -220,47 +176,75 @@ void expect_same_spots(const std::vector<Reflection3D> &spots,
     }
 }
 
-}  // namespace
-
-// The parity tests compare spot by spot because spot order is the output
-// order. Fill fractions cover isolated pixels, small spots, and large
-// branching spots (0.6 is just above the point where strong pixels start
-// to link up across the whole image).
-class ConnectedComponentsBoostParity : public ::testing::TestWithParam<double> {};
-
-// One random image labelled in 2D -> the same spots, in the same order,
-// as boost::connected_components. This is the stills path, which builds
-// its spots from a single image.
-TEST_P(ConnectedComponentsBoostParity, Spots2DMatchBoost) {
-    Stack stack = random_stack(61, 47, 1, GetParam());
-
-    ConnectedComponents image(
-      stack.mask.data(), stack.image.data(), stack.width, stack.height, 0);
-    SpotList result = image.find_2d_components(0, 0);
-
-    expect_same_spots(result.spots, boost_spots(stack));
-}
-
-// A random stack labelled in 3D -> the same spots, in the same order, as
-// boost::connected_components. This is the rotation path: one 2D slice
-// per image, then the 3D pass joins them.
-TEST_P(ConnectedComponentsBoostParity, Spots3DMatchBoost) {
-    Stack stack = random_stack(23, 17, 6, GetParam());
-
+/// Spots from the rotation path: one 2D slice per frame, then the 3D pass.
+SpotList spots_3d(const DrawnStack &stack, const std::vector<pixel_t> &image) {
+    const size_t frame = static_cast<size_t>(stack.width) * stack.height;
     std::vector<std::unique_ptr<ConnectedComponents>> slices;
     for (uint32_t z = 0; z < stack.depth; ++z) {
         slices.push_back(
-          std::make_unique<ConnectedComponents>(stack.mask.data() + z * stack.frame(),
-                                                stack.image.data() + z * stack.frame(),
+          std::make_unique<ConnectedComponents>(stack.mask.data() + z * frame,
+                                                image.data() + z * frame,
                                                 stack.width,
                                                 stack.height,
                                                 0));
     }
-    SpotList result = ConnectedComponents::find_3d_components(std::move(slices), 0, 0);
-
-    expect_same_spots(result.spots, boost_spots(stack));
+    return ConnectedComponents::find_3d_components(std::move(slices), 0, 0);
 }
 
-INSTANTIATE_TEST_SUITE_P(FillFractions,
-                         ConnectedComponentsBoostParity,
-                         ::testing::Values(0.05, 0.3, 0.6));
+std::vector<pixel_t> image_for(const DrawnStack &stack) {
+    std::vector<pixel_t> image(stack.mask.size());
+    for (size_t k = 0; k < image.size(); ++k) {
+        image[k] = intensity_at(k);
+    }
+    return image;
+}
+
+std::string drawing_name(const ::testing::TestParamInfo<Drawing> &info) {
+    return info.param.name;
+}
+
+}  // namespace
+
+// Spots are compared one by one because spot order is the output order.
+class DrawnSpots2D : public ::testing::TestWithParam<Drawing> {};
+class DrawnSpots3D : public ::testing::TestWithParam<Drawing> {};
+
+// A single drawn frame labelled on the stills path -> the drawn spots, in
+// the drawn order.
+TEST_P(DrawnSpots2D, StillsPathMatchesDrawing) {
+    DrawnStack stack = read_drawing(GetParam());
+    std::vector<pixel_t> image = image_for(stack);
+
+    ConnectedComponents components(
+      stack.mask.data(), image.data(), stack.width, stack.height, 0);
+    SpotList result = components.find_2d_components(0, 0);
+
+    expect_same_spots(result.spots, expected_spots(stack));
+}
+
+// A single drawn frame on the rotation path, as a one-frame stack -> the
+// same spots. Checks the 3D pass leaves 2D connectivity untouched.
+TEST_P(DrawnSpots2D, RotationPathMatchesDrawing) {
+    DrawnStack stack = read_drawing(GetParam());
+    SpotList result = spots_3d(stack, image_for(stack));
+
+    expect_same_spots(result.spots, expected_spots(stack));
+}
+
+// A drawn stack of frames on the rotation path -> the drawn spots, in the
+// drawn order, joined across frames only between neighbouring frames.
+TEST_P(DrawnSpots3D, RotationPathMatchesDrawing) {
+    DrawnStack stack = read_drawing(GetParam());
+    SpotList result = spots_3d(stack, image_for(stack));
+
+    expect_same_spots(result.spots, expected_spots(stack));
+}
+
+INSTANTIATE_TEST_SUITE_P(Drawings,
+                         DrawnSpots2D,
+                         ::testing::ValuesIn(drawings_2d),
+                         drawing_name);
+INSTANTIATE_TEST_SUITE_P(Drawings,
+                         DrawnSpots3D,
+                         ::testing::ValuesIn(drawings_3d),
+                         drawing_name);

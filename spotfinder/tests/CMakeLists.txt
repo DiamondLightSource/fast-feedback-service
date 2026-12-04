@@ -1,8 +1,5 @@
 include(GoogleTest)
 
-# Header-only Boost.Graph is the reference labelling in the parity tests
-find_package(Boost REQUIRED)
-
 add_executable(test_connected_components
     test_connected_components.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/../connected_components/connected_components.cc
@@ -14,7 +11,6 @@ target_link_libraries(test_connected_components PRIVATE
     ffs_common
     dx2
     h5read
-    Boost::headers
     GTest::gtest_main
     Eigen3::Eigen
     spdlog::spdlog
@@ -38,7 +34,6 @@ target_include_directories(test_disjoint_sets PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../connected_components
 )
 target_link_libraries(test_disjoint_sets PRIVATE
-    Boost::headers
     GTest::gtest_main
 )
 

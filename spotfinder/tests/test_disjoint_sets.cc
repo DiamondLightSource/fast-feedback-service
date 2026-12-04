@@ -2,65 +2,57 @@
  * @file test_disjoint_sets.cc
  * @brief Unit tests for the DisjointSets union-find.
  *
- * The labels must match boost::connected_components exactly, not just
- * describe the same partition: spots are emitted in label order, so any
- * difference in numbering would reorder the spotfinder output. The
- * parity tests label random masks both ways over the same right and
- * below neighbour connectivity the spotfinder uses.
+ * The labels must match the numbering exactly, not just describe the
+ * same partition: spots are emitted in label order, so any difference in
+ * numbering would reorder the spotfinder output. The drawn tests join
+ * the pixels of each drawing in drawn_spots.hpp with the connectivity
+ * the spotfinder uses and compare against the drawn labels.
  */
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <boost/graph/adjacency_list.hpp>
-#include <boost/graph/connected_components.hpp>
 #include <cstdint>
-#include <random>
+#include <string>
 #include <vector>
 
 #include "disjoint_sets.hpp"
+#include "drawn_spots.hpp"
 
 namespace {
 
-/// Strong pixels of a random width x height mask, in raster order.
-std::vector<uint8_t> random_mask(uint32_t width,
-                                 uint32_t height,
-                                 double fill,
-                                 uint32_t seed) {
-    std::mt19937 rng(seed);
-    std::bernoulli_distribution strong(fill);
-    std::vector<uint8_t> mask(width * height);
-    for (auto &m : mask) {
-        m = strong(rng);
+/// Joins each strong pixel of a drawn stack to its right, lower and
+/// next-frame strong neighbours, numbering elements in mask order.
+DisjointSets join_neighbours(const DrawnStack &stack) {
+    const size_t frame = static_cast<size_t>(stack.width) * stack.height;
+    std::vector<uint32_t> element(stack.mask.size());
+    uint32_t n = 0;
+    for (size_t k = 0; k < stack.mask.size(); ++k) {
+        if (stack.mask[k]) element[k] = n++;
     }
-    return mask;
-}
-
-/// Vertex index of each strong pixel, or -1 for a weak pixel.
-std::vector<int64_t> vertex_indices(const std::vector<uint8_t> &mask) {
-    std::vector<int64_t> vertex(mask.size(), -1);
-    int64_t next = 0;
-    for (size_t k = 0; k < mask.size(); ++k) {
-        if (mask[k]) vertex[k] = next++;
-    }
-    return vertex;
-}
-
-/// Call f(a, b) for each pair of strong pixels joined right or below.
-template <typename F>
-void for_each_edge(const std::vector<uint8_t> &mask,
-                   const std::vector<int64_t> &vertex,
-                   uint32_t width,
-                   uint32_t height,
-                   F f) {
-    for (uint32_t y = 0; y < height; ++y) {
-        for (uint32_t x = 0; x < width; ++x) {
-            size_t k = y * width + x;
-            if (!mask[k]) continue;
-            if (x + 1 < width && mask[k + 1]) f(vertex[k], vertex[k + 1]);
-            if (y + 1 < height && mask[k + width]) f(vertex[k], vertex[k + width]);
+    DisjointSets sets(n);
+    for (size_t k = 0; k < stack.mask.size(); ++k) {
+        if (!stack.mask[k]) continue;
+        uint32_t x = k % stack.width;
+        uint32_t y = (k % frame) / stack.width;
+        uint32_t z = k / frame;
+        if (x + 1 < stack.width && stack.mask[k + 1]) {
+            sets.join(element[k], element[k + 1]);
+        }
+        if (y + 1 < stack.height && stack.mask[k + stack.width]) {
+            sets.join(element[k], element[k + stack.width]);
+        }
+        if (z + 1 < stack.depth && stack.mask[k + frame]) {
+            sets.join(element[k], element[k + frame]);
         }
     }
+    return sets;
+}
+
+/// Every drawing, single-frame and multi-frame.
+std::vector<Drawing> all_drawings() {
+    std::vector<Drawing> all = drawings_2d;
+    all.insert(all.end(), drawings_3d.begin(), drawings_3d.end());
+    return all;
 }
 
 }  // namespace
@@ -172,43 +164,20 @@ TEST(DisjointSets, EmptyForestHasNoLabels) {
     EXPECT_EQ(num_labels, 0u) << "no elements, so no sets";
 }
 
-// Random masks labelled by union-find and by boost::connected_components
-// over the same edges -> identical labels and counts. Fill fractions run
-// from sparse isolated pixels, through spots of a few pixels, to the
-// fully strong mask where one set spans the image. 0.6 sits just above
-// the site percolation threshold of the square grid (~0.593), where
-// sets are long and branching and the trees grow deepest.
-class DisjointSetsBoostParity : public ::testing::TestWithParam<double> {};
+// Each drawing's pixels joined directly -> exactly the drawn labels, in
+// the drawn order. This is the numbering the spotfinder's spot order
+// depends on, checked without the spotfinder around it.
+class DisjointSetsDrawn : public ::testing::TestWithParam<Drawing> {};
 
-TEST_P(DisjointSetsBoostParity, LabelsMatchBoost) {
-    constexpr uint32_t width = 97;
-    constexpr uint32_t height = 61;
-    auto mask = random_mask(width, height, GetParam(), 20261204);
-    auto vertex = vertex_indices(mask);
-    size_t n = std::count(mask.begin(), mask.end(), 1);
+TEST_P(DisjointSetsDrawn, LabelsMatchDrawing) {
+    DrawnStack stack = read_drawing(GetParam());
+    auto [labels, num_labels] = join_neighbours(stack).labels();
 
-    // Reference labels from boost
-    boost::adjacency_list<boost::vecS, boost::vecS, boost::undirectedS> graph(n);
-    for_each_edge(mask, vertex, width, height, [&](int64_t a, int64_t b) {
-        boost::add_edge(a, b, graph);
-    });
-    std::vector<int> boost_labels(n);
-    int boost_num = boost::connected_components(graph, boost_labels.data());
-
-    // Union-find labels over the same edges
-    DisjointSets sets(n);
-    for_each_edge(
-      mask, vertex, width, height, [&](int64_t a, int64_t b) { sets.join(a, b); });
-    auto [labels, num_labels] = sets.labels();
-
-    ASSERT_EQ(num_labels, static_cast<uint32_t>(boost_num))
-      << "number of spots differs from boost";
-    for (size_t i = 0; i < n; ++i) {
-        ASSERT_EQ(labels[i], static_cast<uint32_t>(boost_labels[i]))
-          << "label of strong pixel " << i << " differs from boost";
-    }
+    EXPECT_EQ(num_labels, stack.num_spots) << "number of sets differs from drawing";
+    EXPECT_EQ(labels, stack.labels) << "labels differ from drawing";
 }
 
-INSTANTIATE_TEST_SUITE_P(FillFractions,
-                         DisjointSetsBoostParity,
-                         ::testing::Values(0.02, 0.25, 0.5, 0.6, 1.0));
+INSTANTIATE_TEST_SUITE_P(Drawings,
+                         DisjointSetsDrawn,
+                         ::testing::ValuesIn(all_drawings()),
+                         [](const auto &info) { return std::string(info.param.name); });
