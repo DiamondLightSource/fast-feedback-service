@@ -38,7 +38,7 @@
 #include "h5read.h"
 #include "image_metadata.hpp"
 #include "kernels/masking.cuh"
-#include "shmread.hpp"
+#include "shm_image_source.hpp"
 #include "spotfinder/launch_geometry.hpp"
 #include "standalone.h"
 #include "thread_count.hpp"
@@ -78,27 +78,27 @@ bool are_close(float a, float b, float tolerance) {
 /**
  * @brief Where a run's images come from.
  *
- * Exactly one member is set. NeXus files read through dx2; shared memory, CBF and the
- * generated sample images still read through the old reader.
+ * Exactly one member is set. NeXus files and shared memory streams read through a dx2
+ * image source; CBF and the generated sample images still read through the old reader.
  */
 struct PixelSource {
-    dx2::H5ImageSource *nexus = nullptr;
+    dx2::ImageSource *images = nullptr;
     Reader *legacy = nullptr;
 
     /// The number of images the source holds now; a file being written grows
     size_t num_frames() const {
-        return nexus ? nexus->num_frames() : legacy->get_number_of_images();
+        return images ? images->num_frames() : legacy->get_number_of_images();
     }
     /// The image shape as {slow, fast}, in PIXELS
     std::array<size_t, 2> shape() const {
-        return nexus ? nexus->shape() : legacy->image_shape();
+        return images ? images->shape() : legacy->image_shape();
     }
 };
 
 /**
  * @brief The metadata of a source that still reads through the old reader.
  *
- * Shared memory and CBF sources carry their geometry in the reader itself.
+ * CBF carries its geometry in the reader itself.
  */
 ImageMetadata metadata_from_reader(const Reader &reader) {
     ImageMetadata metadata;
@@ -546,6 +546,7 @@ int main(int argc, char **argv) {
 
     std::unique_ptr<Reader> reader_ptr;
     std::unique_ptr<dx2::H5ImageSource> nexus_ptr;
+    std::unique_ptr<ShmImageSource> stream_ptr;
 
     // Wait for read-readiness
     // Firstly: That the path exists at all
@@ -579,8 +580,11 @@ int main(int argc, char **argv) {
     if (reader_ptr) {
         // Already created (CBF)
     } else if (std::filesystem::is_directory(file)) {
-        wait_for_ready_for_read(file, is_ready_for_read<SHMRead>, wait_timeout);
-        reader_ptr = std::make_unique<SHMRead>(file);
+        wait_for_ready_for_read(
+          file,
+          [](const std::string &path) { return ShmImageSource::ready(path); },
+          wait_timeout);
+        stream_ptr = std::make_unique<ShmImageSource>(file);
     } else if (file.empty()) {
         // No file: the old reader's generated sample images
         reader_ptr = std::make_unique<H5Read>();
@@ -601,7 +605,11 @@ int main(int argc, char **argv) {
           },
           wait_timeout);
     }
-    const PixelSource source{.nexus = nexus_ptr.get(), .legacy = reader_ptr.get()};
+    dx2::ImageSource *images = nexus_ptr.get();
+    if (stream_ptr) {
+        images = stream_ptr.get();
+    }
+    const PixelSource source{.images = images, .legacy = reader_ptr.get()};
 
     const SpotfinderOptions options{
       .file = file,
@@ -630,13 +638,14 @@ int main(int argc, char **argv) {
                       : std::nullopt,
     };
 
-    const ImageMetadata metadata =
-      nexus_ptr ? read_nexus_metadata(*nexus_ptr) : metadata_from_reader(*reader_ptr);
+    const ImageMetadata metadata = nexus_ptr    ? read_nexus_metadata(*nexus_ptr)
+                                   : stream_ptr ? stream_ptr->metadata()
+                                                : metadata_from_reader(*reader_ptr);
 
     // The pixel type is fixed for the run by what the source reports. The kernels are
     // instantiated for unsigned 16- and 32-bit counts only.
-    if (nexus_ptr) {
-        switch (nexus_ptr->pixel_type()) {
+    if (images) {
+        switch (images->pixel_type()) {
         case dx2::PixelType::UInt16:
             return run<uint16_t>(options, metadata, source);
         case dx2::PixelType::UInt32:
@@ -644,7 +653,7 @@ int main(int argc, char **argv) {
         default:
             logger.error(
               "Image data is {}; only uint16 and uint32 pixels are supported",
-              dx2::pixel_type_name(nexus_ptr->pixel_type()));
+              dx2::pixel_type_name(images->pixel_type()));
             return 1;
         }
     }
@@ -995,7 +1004,7 @@ int run(const SpotfinderOptions &options,
                 auto offset_image_num = image_num + options.start_index;
                 try {
 #pragma region Decompression
-                    if (source.nexus) {
+                    if (source.images) {
                         // Wait for the frame with what is left of the time allowed since
                         // this thread last saw one arrive
                         const auto wait_start = std::chrono::steady_clock::now();
@@ -1004,7 +1013,7 @@ int run(const SpotfinderOptions &options,
                         const auto remaining =
                           std::chrono::duration_cast<std::chrono::milliseconds>(
                             allowed - (wait_start - last_image_received));
-                        if (!source.nexus->wait_for_frame(
+                        if (!source.images->wait_for_frame(
                               offset_image_num,
                               std::max(remaining, std::chrono::milliseconds{0}),
                               stop_token)) {
@@ -1021,7 +1030,7 @@ int run(const SpotfinderOptions &options,
                                                      .count();
 
                         // dx2 reads and decodes straight into the pinned buffer
-                        source.nexus->read_frame_into(
+                        source.images->read_frame_into(
                           offset_image_num,
                           dx2::FrameView{
                             std::as_writable_bytes(std::span{

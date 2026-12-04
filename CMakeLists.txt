@@ -263,8 +263,12 @@ target_link_libraries(ffs_common PUBLIC
 # Reading images and their metadata through dx2, shared by the GPU programs
 add_library(ffs_image STATIC
     src/ffs/image_metadata.cc
+    src/ffs/shm_image_source.cc
 )
-target_link_libraries(ffs_image PUBLIC ffs_common dx2)
+target_link_libraries(ffs_image
+    PUBLIC ffs_common dx2
+    PRIVATE nlohmann_json::nlohmann_json
+)
 
 # Argument parsing and the startup banner, shared by the programs only
 add_library(ffs_cli STATIC
