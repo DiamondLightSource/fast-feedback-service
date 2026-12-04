@@ -322,8 +322,6 @@ static void for_each_shared_pixel(const std::vector<Signal> &a,
 
 std::vector<Reflection3D> ConnectedComponents::find_3d_components(
   const std::vector<std::unique_ptr<ConnectedComponents>> &slices,
-  const uint32_t width,
-  const uint32_t height,
   const uint min_spot_size,
   const float max_peak_centroid_separation) {
     // Allocate the 3D forest once for every strong pixel in the sweep

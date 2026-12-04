@@ -191,7 +191,7 @@ TEST_P(ConnectedComponents3DBoostParity, SpotsMatchBoost) {
         slices.push_back(std::make_unique<ConnectedComponents>(
           mask.data() + z * frame, image.data() + z * frame, width, height, 0));
     }
-    auto spots = ConnectedComponents::find_3d_components(slices, width, height, 0, 0);
+    auto spots = ConnectedComponents::find_3d_components(slices, 0, 0);
 
     ASSERT_EQ(spots.size(), expected.size()) << "number of spots differs from boost";
     for (size_t i = 0; i < spots.size(); ++i) {

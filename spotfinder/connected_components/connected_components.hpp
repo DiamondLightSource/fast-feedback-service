@@ -366,16 +366,12 @@ class ConnectedComponents {
    * joins each strong pixel to the same pixel in the next slice.
    *
    * @param slices A list of ConnectedComponents objects, each corresponding to a slice.
-   * @param width The width of the image.
-   * @param height The height of the image.
    * @param min_spot_size The minimum number of pixels in a connected component.
    * @param max_peak_centroid_separation The maximum distance between peak and centroid.
    * @return A list of 3D reflections.
    */
     static std::vector<Reflection3D> find_3d_components(
       const std::vector<std::unique_ptr<ConnectedComponents>> &slices,
-      const uint32_t width,
-      const uint32_t height,
       const uint min_spot_size,
       const float max_peak_centroid_separation);
 

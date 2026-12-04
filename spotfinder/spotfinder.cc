@@ -1288,7 +1288,7 @@ int main(int argc, char **argv) {
 
         // Step 2: Call find_3d_components
         auto reflections_3d = ConnectedComponents::find_3d_components(
-          slices, width, height, min_spot_size_3d, max_peak_centroid_separation);
+          slices, min_spot_size_3d, max_peak_centroid_separation);
 
         // Step 3: Output the 3D reflections
         logger.info(
