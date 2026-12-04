@@ -29,3 +29,14 @@ target_link_libraries(test_dispersion PRIVATE
 )
 
 gtest_discover_tests(test_dispersion PROPERTIES LABELS "spotfinder-tests")
+
+add_executable(test_disjoint_sets test_disjoint_sets.cc)
+target_include_directories(test_disjoint_sets PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../connected_components
+)
+target_link_libraries(test_disjoint_sets PRIVATE
+    Boost::headers
+    GTest::gtest_main
+)
+
+gtest_discover_tests(test_disjoint_sets PROPERTIES LABELS "spotfinder-tests")
