@@ -14,6 +14,9 @@
 
 #include <cuda_runtime.h>
 
+#include <cstdint>
+#include <type_traits>
+
 // Precision-dependent configuration. Double is the default; defining
 // USE_REDUCED_PRECISION switches to single.
 #ifdef USE_REDUCED_PRECISION
@@ -45,14 +48,19 @@ using scalar_t = double;
 // A foreground sum is bounded by the pixel maximum times the shoebox
 // foreground count, so the accumulator width follows the pixel width: 16-bit
 // sums fit uint32_t and its single-instruction atomicAdd, 32-bit sums need 64
-// bits.
+// bits. The wide case is unsigned long long, the 64-bit type atomicAdd is
+// overloaded for.
 //
-// NOTE: If pixel_t can be negative (pedestal-subtracted data), change to a
-// signed type of the same width.
+// NOTE: If the pixel type can be negative (pedestal-subtracted data), change
+// to a signed type of the same width.
 // NOTE: If pixel values are non-integer (e.g. gain-corrected floats), revert to:
-//     using accumulator_t = scalar_t;
+//     using accumulator_for = scalar_t;
+template <typename pixel_t>
+using accumulator_for =
+  std::conditional_t<sizeof(pixel_t) <= sizeof(uint16_t), uint32_t, unsigned long long>;
+
 #ifdef PIXEL_DATA_32BIT
-using accumulator_t = unsigned long long;
+using accumulator_t = accumulator_for<uint32_t>;
 #else
-using accumulator_t = uint32_t;
+using accumulator_t = accumulator_for<uint16_t>;
 #endif

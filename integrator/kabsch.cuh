@@ -191,7 +191,9 @@ corner_s_pixel(int cx,
  * @param d_intensity_times_z Device array accumulating intensity·(2z+1) per reflection (centre-of-mass)
  * @param d_success Per-reflection success flag, cleared on a masked or out-of-image foreground pixel
  * @param stream CUDA stream for async execution
+ * @tparam pixel_t The image's pixel type; kabsch.cu instantiates uint16_t and uint32_t
  */
+template <typename pixel_t>
 void compute_kabsch_transform(pixel_t *d_image,
                               size_t image_pitch,
                               uint32_t width,
@@ -215,7 +217,7 @@ void compute_kabsch_transform(pixel_t *d_image,
                               scalar_t delta_b,
                               scalar_t delta_m,
                               FGAlgorithm algorithm,
-                              accumulator_t *d_foreground_sum,
+                              accumulator_for<pixel_t> *d_foreground_sum,
                               uint32_t *d_foreground_count,
                               BackgroundPool background_pool,
                               uint32_t *d_background_spill,

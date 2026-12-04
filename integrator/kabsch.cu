@@ -355,7 +355,7 @@ __device__ __forceinline__ bool pixel_is_foreground(
  * @param d_intensity_times_z Output: intensity·(2z+1) per reflection (centre-of-mass)
  * @param d_success Output: per-reflection success flag, cleared on a masked or out-of-image foreground pixel
  */
-template <FGAlgorithm Algo>
+template <FGAlgorithm Algo, typename pixel_t>
 __global__ void kabsch_transform(pixel_t *d_image,
                                  size_t image_pitch,
                                  uint32_t width,
@@ -380,7 +380,7 @@ __global__ void kabsch_transform(pixel_t *d_image,
                                  scalar_t delta_b,
                                  scalar_t delta_m,
                                  // Output accumulators (atomically updated)
-                                 accumulator_t *d_foreground_sum,
+                                 accumulator_for<pixel_t> *d_foreground_sum,
                                  uint32_t *d_foreground_count,
                                  BackgroundPool background_pool,
                                  uint32_t *d_background_spill,
@@ -485,7 +485,8 @@ __global__ void kabsch_transform(pixel_t *d_image,
             if (!pixel_in_image || mask_flag == 0) {
                 d_success[refl_idx] = 0;
             } else {
-                const accumulator_t pixel_value = static_cast<accumulator_t>(raw_value);
+                const accumulator_for<pixel_t> pixel_value =
+                  static_cast<accumulator_for<pixel_t>>(raw_value);
                 atomicAdd(&d_foreground_sum[refl_idx], pixel_value);
                 atomicAdd(&d_foreground_count[refl_idx], 1u);
                 // Accumulate intensity·coord for centre-of-mass (xyzobs.px).
@@ -583,6 +584,7 @@ __global__ void kabsch_transform(pixel_t *d_image,
  * Launches the shoebox-parallel Kabsch kernel: one block of KABSCH_THREADS
  * threads per reflection on this image, striding over that shoebox's pixels.
  */
+template <typename pixel_t>
 void compute_kabsch_transform(pixel_t *d_image,
                               size_t image_pitch,
                               uint32_t width,
@@ -606,7 +608,7 @@ void compute_kabsch_transform(pixel_t *d_image,
                               scalar_t delta_b,
                               scalar_t delta_m,
                               FGAlgorithm algorithm,
-                              accumulator_t *d_foreground_sum,
+                              accumulator_for<pixel_t> *d_foreground_sum,
                               uint32_t *d_foreground_count,
                               BackgroundPool background_pool,
                               uint32_t *d_background_spill,
@@ -678,12 +680,12 @@ void compute_kabsch_transform(pixel_t *d_image,
             int blocks_with_smem = 0;
             cuda_check(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
               &blocks_no_smem,
-              kabsch_transform<algo>,
+              kabsch_transform<algo, pixel_t>,
               static_cast<int>(KABSCH_THREADS),
               0));
             cuda_check(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
               &blocks_with_smem,
-              kabsch_transform<algo>,
+              kabsch_transform<algo, pixel_t>,
               static_cast<int>(KABSCH_THREADS),
               smem_bytes));
             if (blocks_with_smem < blocks_no_smem) {
@@ -700,7 +702,7 @@ void compute_kabsch_transform(pixel_t *d_image,
                 });
             }
         }
-        kabsch_transform<algo>
+        kabsch_transform<algo, pixel_t>
           <<<gridDim, blockDim, smem_bytes, stream>>>(d_image,
                                                       image_pitch,
                                                       width,
@@ -742,3 +744,69 @@ void compute_kabsch_transform(pixel_t *d_image,
 
     cuda_check_launch("kabsch_transform");
 }
+
+// The pixel types a program can choose between at run time
+template void compute_kabsch_transform<uint16_t>(uint16_t *,
+                                                 size_t,
+                                                 uint32_t,
+                                                 uint32_t,
+                                                 int,
+                                                 const scalar_t *,
+                                                 scalar_t,
+                                                 DetectorParameters,
+                                                 scalar_t,
+                                                 scalar_t,
+                                                 int,
+                                                 Vector3D,
+                                                 Vector3D,
+                                                 const Vector3D *,
+                                                 const scalar_t *,
+                                                 const BoundingBoxExtents *,
+                                                 const size_t *,
+                                                 size_t,
+                                                 const uint8_t *,
+                                                 uint32_t,
+                                                 scalar_t,
+                                                 scalar_t,
+                                                 FGAlgorithm,
+                                                 accumulator_for<uint16_t> *,
+                                                 uint32_t *,
+                                                 BackgroundPool,
+                                                 uint32_t *,
+                                                 unsigned long long *,
+                                                 unsigned long long *,
+                                                 unsigned long long *,
+                                                 uint8_t *,
+                                                 cudaStream_t);
+template void compute_kabsch_transform<uint32_t>(uint32_t *,
+                                                 size_t,
+                                                 uint32_t,
+                                                 uint32_t,
+                                                 int,
+                                                 const scalar_t *,
+                                                 scalar_t,
+                                                 DetectorParameters,
+                                                 scalar_t,
+                                                 scalar_t,
+                                                 int,
+                                                 Vector3D,
+                                                 Vector3D,
+                                                 const Vector3D *,
+                                                 const scalar_t *,
+                                                 const BoundingBoxExtents *,
+                                                 const size_t *,
+                                                 size_t,
+                                                 const uint8_t *,
+                                                 uint32_t,
+                                                 scalar_t,
+                                                 scalar_t,
+                                                 FGAlgorithm,
+                                                 accumulator_for<uint32_t> *,
+                                                 uint32_t *,
+                                                 BackgroundPool,
+                                                 uint32_t *,
+                                                 unsigned long long *,
+                                                 unsigned long long *,
+                                                 unsigned long long *,
+                                                 uint8_t *,
+                                                 cudaStream_t);
