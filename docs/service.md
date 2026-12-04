@@ -30,8 +30,8 @@ As well as NeXus/HDF5 (and `/dev/shm` streams), a request `filename` may be
 CBF: either a single `.cbf` image, or a template with a run of `#` standing
 for the image number (e.g. `image_#####.cbf`).
 
-- Images are spotfound with the 32-bit spotfinder, and indexed in the same
-  way as HDF5 data when `unit_cell` and a wavelength are available.
+- Images are spotfound by the same program as HDF5 data, and indexed in the
+  same way when `unit_cell` and a wavelength are available.
 - Detector type, pixel size, image size and sensor are read from the CBF
   header (`detector` in the request overrides only the type). A missing
   `wavelength` falls back to the header value. Beam centre and distance still
