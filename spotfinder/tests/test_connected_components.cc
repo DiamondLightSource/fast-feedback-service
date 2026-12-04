@@ -22,7 +22,6 @@
 #include <climits>
 #include <cmath>
 #include <memory>
-#include <optional>
 #include <random>
 #include <vector>
 
@@ -32,7 +31,7 @@ namespace {
 
 /// Build a single-frame signal (z = 0) at integer pixel (x, y).
 Signal make_signal(uint32_t x, uint32_t y, pixel_t intensity) {
-    return Signal{x, y, std::optional<int>(0), intensity, 0};
+    return Signal{x, y, 0, intensity, 0};
 }
 
 /// Euclidean distance from a pixel centre to the given centroid.

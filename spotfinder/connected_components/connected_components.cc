@@ -40,7 +40,7 @@ ConnectedComponents::ConnectedComponents(const uint8_t *result_image,
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x, ++k) {
             if (!result_image[k]) continue;
-            signals.push_back({x, y, std::nullopt, original_image[k], k});
+            signals.push_back({x, y, 0, original_image[k], k});
             if (x > 0 && result_image[k - 1]) {
                 sets.join(element, element - 1);
             }
@@ -117,7 +117,7 @@ bool Reflection3D::is_signal_preferred(const Signal &candidate,
     auto distance_sq = [](const Signal &s, double cx, double cy, double cz) {
         double dx = (static_cast<double>(s.x) + 0.5) - cx;
         double dy = (static_cast<double>(s.y) + 0.5) - cy;
-        double dz = (static_cast<double>(s.z.value()) + 0.5) - cz;
+        double dz = (static_cast<double>(s.z) + 0.5) - cz;
         return dx * dx + dy * dy + dz * dz;
     };
 
@@ -131,8 +131,8 @@ bool Reflection3D::is_signal_preferred(const Signal &candidate,
     // ordering so the choice is independent of signal iteration order.
 
     // Compare z-coordinates first
-    if (candidate.z.value() != current.z.value()) {
-        return candidate.z.value() < current.z.value();
+    if (candidate.z != current.z) {
+        return candidate.z < current.z;
     }
 
     // If z is equal, compare y-coordinates
@@ -216,7 +216,7 @@ std::tuple<double, double, int> Reflection3D::variances_in_kabsch_space(
     for (const auto &signal : signals_) {
         double x = static_cast<double>(signal.x) + 0.5;
         double y = static_cast<double>(signal.y) + 0.5;
-        double z = static_cast<double>(signal.z.value()) + 0.5;
+        double z = static_cast<double>(signal.z) + 0.5;
         auto [xmm, ymm] = panel.px_to_mm(x, y);
         Vector3d s1p = panel.get_lab_coord(xmm, ymm);
         Vector3d delta_s1 = s1p - s1;
@@ -288,9 +288,11 @@ static SpotList group_by_spot(const std::vector<uint32_t> &labels,
     }
     std::partial_sum(starts.begin(), starts.end(), starts.begin());
 
-    // Copy each pixel to the next free place in its spot's run
+    // Copy each pixel to the next free place in its spot's run. The array
+    // is not written when allocated, so a page becomes resident only once a
+    // pixel lands in it.
     SpotList result;
-    result.pixels.resize(labels.size());
+    result.pixels = std::make_unique_for_overwrite<Signal[]>(labels.size());
     std::vector<size_t> next(starts.begin(), starts.end() - 1);
     size_t element = 0;
     for_each_pixel([&](const Signal &signal, int z) {
@@ -300,7 +302,7 @@ static SpotList group_by_spot(const std::vector<uint32_t> &labels,
     });
 
     // One spot per run
-    std::span<const Signal> pixels(result.pixels);
+    std::span<const Signal> pixels(result.pixels.get(), labels.size());
     result.spots.reserve(num_labels);
     for (uint32_t label = 0; label < num_labels; ++label) {
         result.spots.emplace_back(

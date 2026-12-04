@@ -6,8 +6,10 @@
 #include <cstdint>
 #include <dx2/detector.hpp>
 #include <dx2/scan.hpp>
+#include <memory>
 #include <span>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include "cuda_common.hpp"
@@ -16,11 +18,16 @@
 #include "h5read.h"
 
 struct Signal {
-    uint32_t x, y;         // Coordinates of the pixel
-    std::optional<int> z;  // Optional z-index used in 3DCC
-    pixel_t intensity;     // Pixel intensity
-    size_t linear_index;   // Linear index of the pixel
+    uint32_t x, y;        // Coordinates of the pixel
+    int z;                // Image index within the pass; 0 in 2D
+    pixel_t intensity;    // Pixel intensity
+    size_t linear_index;  // Linear index of the pixel
 };
+
+// SpotList allocates its pixels without writing them, so their pages only
+// become resident as pixels are copied in. That needs a Signal that can be
+// created without being written.
+static_assert(std::is_trivially_default_constructible_v<Signal>);
 
 struct Reflection {
     uint32_t l, t, r, b;  // Bounding box: left, top, right, bottom
@@ -36,7 +43,7 @@ struct Reflection {
 class Reflection3D {
   public:
     /**
-     * @brief Spot over the given pixels, each of which must have its z set.
+     * @brief Spot over the given pixels.
      * @param signals The spot's strong pixels
      */
     explicit Reflection3D(std::span<const Signal> signals)
@@ -51,13 +58,8 @@ class Reflection3D {
           total_intensity_cache_(0) {
         // Bounding box over all the pixels
         for (const Signal &signal : signals_) {
-            if (!signal.z.has_value()) {
-                std::string msg = "Signal missing z-index";
-                logger.error(msg);
-                throw std::runtime_error(msg);
-            }
-            z_min_ = std::min(z_min_, signal.z.value());
-            z_max_ = std::max(z_max_, signal.z.value());
+            z_min_ = std::min(z_min_, signal.z);
+            z_max_ = std::max(z_max_, signal.z);
             x_min_ = std::min(x_min_, signal.x);
             x_max_ = std::max(x_max_, signal.x);
             y_min_ = std::min(y_min_, signal.y);
@@ -86,7 +88,7 @@ class Reflection3D {
         for (const auto &signal : signals_) {
             weighted_sum_x += (static_cast<double>(signal.x) + 0.5) * signal.intensity;
             weighted_sum_y += (static_cast<double>(signal.y) + 0.5) * signal.intensity;
-            weighted_sum_z += (signal.z.value() + 0.5) * signal.intensity;
+            weighted_sum_z += (signal.z + 0.5) * signal.intensity;
             total_intensity += signal.intensity;
         }
 
@@ -157,7 +159,7 @@ class Reflection3D {
                 //   signal.intensity,
                 //   signal.x,
                 //   signal.y,
-                //   signal.z.has_value() ? signal.z.value() : -1,
+                //   signal.z,
                 //   signal.linear_index);
                 continue;
             }
@@ -180,10 +182,10 @@ class Reflection3D {
             //   signal.intensity,
             //   signal.x,
             //   signal.y,
-            //   signal.z.value(),
+            //   signal.z,
             //   peak_signal->x,
             //   peak_signal->y,
-            //   peak_signal->z.value(),
+            //   peak_signal->z,
             //   should_update_tie);
 
             if (should_update_tie) {
@@ -202,14 +204,14 @@ class Reflection3D {
         //   peak_signal->intensity,
         //   peak_signal->x,
         //   peak_signal->y,
-        //   peak_signal->z.has_value() ? peak_signal->z.value() : -1,
+        //   peak_signal->z,
         //   peak_signal->linear_index,
         //   candidates_with_max_intensity);
 
         // Calculate the Euclidean distance
         float dx = (static_cast<float>(peak_signal->x) + 0.5f) - com_x;
         float dy = (static_cast<float>(peak_signal->y) + 0.5f) - com_y;
-        float dz = (peak_signal->z.value() + 0.5f) - com_z;
+        float dz = (peak_signal->z + 0.5f) - com_z;
 
         float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
         // logger.debug("Peak-centroid distance: {:.3f} (dx={:.3f}, dy={:.3f}, dz={:.3f})",
@@ -305,19 +307,13 @@ class Reflection3D {
  * @brief The spots found in one pass and the pixels they cover.
  *
  * pixels holds every strong pixel once, grouped by spot, and each spot is a
- * view over its run. Moving a SpotList keeps the buffer of pixels, so the
- * spots stay valid; copying is deleted because a copy's spots would still
- * point into the original.
+ * view over its run. Moving a SpotList keeps the pixel buffer, so the spots
+ * stay valid; it cannot be copied, since a copy's spots would still point
+ * into the original.
  */
 struct SpotList {
-    std::vector<Signal> pixels;
+    std::unique_ptr<Signal[]> pixels;
     std::vector<Reflection3D> spots;
-
-    SpotList() = default;
-    SpotList(SpotList &&) = default;
-    SpotList &operator=(SpotList &&) = default;
-    SpotList(const SpotList &) = delete;
-    SpotList &operator=(const SpotList &) = delete;
 };
 
 /**
