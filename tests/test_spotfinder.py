@@ -433,7 +433,7 @@ def test_dispersion_extended_32bit(dials_data, tmp_path):
     """
     An extended test to test the spotfinder on 32bit image data.
     """
-    spotfinder_path: str | Path | None = os.getenv("SPOTFINDER_32BIT")
+    spotfinder_path: str | Path | None = os.getenv("SPOTFINDER")
     assert spotfinder_path
     d = dials_data("lysozyme_ssx_25keV")
     proc = subprocess.run(
@@ -507,8 +507,8 @@ CBF_STRONG_PIXELS_DISPERSION_EXTENDED = [636, 466, 1452, 330, 326]
 
 
 def _run_spotfinder_pipe(args: list, cwd: Path) -> list[dict]:
-    """Run the 32-bit spotfinder, returning the per-image JSON output"""
-    spotfinder_path = os.getenv("SPOTFINDER_32BIT")
+    """Run the spotfinder, returning the per-image JSON output"""
+    spotfinder_path = os.getenv("SPOTFINDER")
     assert spotfinder_path
     read_fd, write_fd = os.pipe()
     proc = subprocess.run(
@@ -562,13 +562,3 @@ def test_cbf_template(dials_data, tmp_path):
     )
     strong = {x["file-number"]: x["num_strong_pixels"] for x in output}
     assert strong == dict(enumerate(CBF_STRONG_PIXELS_DISPERSION_EXTENDED[1:]))
-
-
-def test_cbf_16bit_spotfinder_requests_32bit(dials_data, tmp_path):
-    spotfinder_path = os.getenv("SPOTFINDER")
-    assert spotfinder_path
-    d = dials_data("cunir_serial")
-    proc = subprocess.run(
-        [spotfinder_path, d / "merlin0047_17000.cbf"], capture_output=True, cwd=tmp_path
-    )
-    assert proc.returncode == 32

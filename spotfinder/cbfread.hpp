@@ -113,7 +113,7 @@ class CBFRead : public Reader {
     }
 
     h5read_dtype get_dtype() const override {
-        // CBF data is natively 32-bit, so must use the 32-bit spotfinder
+        // CBF data is natively 32-bit
         return H5READ_DTYPE_UINT32;
     }
     bool is_image_available(size_t index) override;

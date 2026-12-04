@@ -419,6 +419,36 @@ class SpotfinderArgumentParser : public CUDAArgumentParser {
 #pragma endregion
 
 #pragma region Application Entry
+/**
+ * @brief What a run needs from the command line once the reader is open.
+ *
+ * The optional fields are those the reader can supply when the command line
+ * does not.
+ */
+struct SpotfinderOptions {
+    std::string file;       ///< The input path, as given
+    bool do_validate;       ///< Check the reader's geometry and the results
+    bool do_writeout;       ///< Write diagnostic images
+    int pipe_fd;            ///< Descriptor to send per-image results through, or -1
+    float wait_timeout;     ///< Longest wait for new images, in SECONDS
+    bool save_to_h5;        ///< Save the reflections to an HDF5 file
+    bool output_for_index;  ///< Send 2D spot centroids through the pipe
+    float dmin;             ///< Minimum resolution in Å, zero or below for none
+    float dmax;             ///< Maximum resolution in Å, zero or below for none
+    DispersionAlgorithm dispersion_algorithm;
+    uint32_t num_cpu_threads;                  ///< Worker threads, with auto resolved
+    uint32_t min_spot_size;                    ///< Smallest 2D reflection, in PIXELS
+    uint32_t min_spot_size_3d;                 ///< Smallest 3D reflection, in PIXELS
+    float max_peak_centroid_separation;        ///< In PIXELS
+    uint32_t start_index;                      ///< Index of the first image
+    std::optional<uint32_t> num_images;        ///< Every image when unset
+    std::optional<std::string> detector_json;  ///< The reader's geometry when unset
+    std::optional<float> wavelength;           ///< In Å; the reader's when unset
+};
+
+template <typename pixel_t>
+int run(const SpotfinderOptions &options, Reader &reader);
+
 int main(int argc, char **argv) {
     // Banner for interactive runs only
     if (isatty(fileno(stdout))) {
@@ -517,36 +547,82 @@ int main(int argc, char **argv) {
     // Bind this as a reference
     Reader &reader = *reader_ptr;
 
-    auto reader_mutex = std::mutex{};
-    size_t bytes_per_pixel = reader.get_element_size();
-    // Ensure this matches what we expect
-    if (bytes_per_pixel != sizeof(pixel_t)) {
-        fmt::print(
-          "Error: Data type mismatch; This executable only accepts {} bit != {}\n",
-          sizeof(pixel_t) * 8,
-          bytes_per_pixel * 8);
-        std::exit(bytes_per_pixel * 8);
+    const SpotfinderOptions options{
+      .file = file,
+      .do_validate = do_validate,
+      .do_writeout = do_writeout,
+      .pipe_fd = pipe_fd,
+      .wait_timeout = wait_timeout,
+      .save_to_h5 = save_to_h5,
+      .output_for_index = output_for_index,
+      .dmin = dmin,
+      .dmax = dmax,
+      .dispersion_algorithm = dispersion_algorithm,
+      .num_cpu_threads = num_cpu_threads,
+      .min_spot_size = min_spot_size,
+      .min_spot_size_3d = min_spot_size_3d,
+      .max_peak_centroid_separation = max_peak_centroid_separation,
+      .start_index = parser.get<uint32_t>("start-index"),
+      .num_images = parser.is_used("images")
+                      ? std::optional{parser.get<uint32_t>("images")}
+                      : std::nullopt,
+      .detector_json = parser.is_used("detector")
+                         ? std::optional{parser.get<std::string>("detector")}
+                         : std::nullopt,
+      .wavelength = parser.is_used("wavelength")
+                      ? std::optional{parser.get<float>("wavelength")}
+                      : std::nullopt,
+    };
+
+    // The pixel type is fixed for the run by the width the reader reports
+    const size_t bytes_per_pixel = reader.get_element_size();
+    switch (bytes_per_pixel) {
+    case sizeof(uint16_t):
+        return run<uint16_t>(options, reader);
+    case sizeof(uint32_t):
+        return run<uint32_t>(options, reader);
+    default:
+        logger.error("Image data is {}-bit; only 16- and 32-bit pixels are supported",
+                     bytes_per_pixel * 8);
+        return 1;
     }
-    uint32_t num_images = parser.is_used("images") ? parser.get<uint32_t>("images")
-                                                   : reader.get_number_of_images();
+}
+
+/**
+ * @brief Find spots in every image the reader provides.
+ *
+ * Everything from the open reader onwards: geometry, the mask, the worker
+ * threads and the output. The pixel type fixes the host buffers, the device
+ * images and the kernels the workers launch, and is the same for the whole
+ * run.
+ *
+ * @tparam pixel_t The pixel type of the reader's images.
+ * @param options The run's options, as read from the command line.
+ * @param reader The open image source.
+ * @return The process exit code.
+ */
+template <typename pixel_t>
+int run(const SpotfinderOptions &options, Reader &reader) {
+    auto reader_mutex = std::mutex{};
+    uint32_t num_images =
+      options.num_images ? *options.num_images : reader.get_number_of_images();
 
     uint32_t height = reader.image_shape()[0];
     uint32_t width = reader.image_shape()[1];
     // The reader reports the range in a type wide enough for both 16- and
     // 32-bit data, while the kernels take the maximum as a pixel_t. A file
-    // declaring more than this build can hold caps at pixel_t's maximum
-    // rather than wrapping.
+    // declaring more than pixel_t can hold caps at pixel_t's maximum rather
+    // than wrapping.
     const pixel_t trusted_px_max = static_cast<pixel_t>(std::min<int64_t>(
       reader.get_trusted_range()[1], std::numeric_limits<pixel_t>::max()));
 
     detector_geometry detector;
 
-    if (parser.is_used("detector")) {
-        std::string detector_json = parser.get<std::string>("detector");
-        json detector_json_obj = json::parse(detector_json);
+    if (options.detector_json) {
+        json detector_json_obj = json::parse(*options.detector_json);
         detector = detector_geometry(detector_json_obj);
 
-        if (do_validate) {
+        if (options.do_validate) {
             auto beam_center = reader.get_beam_center();
             auto pixel_size = reader.get_pixel_size();
             auto distance = reader.get_detector_distance();
@@ -615,9 +691,9 @@ int main(int argc, char **argv) {
           detector_geometry(distance.value(), beam_center.value(), pixel_size.value());
     }
     float wavelength;
-    if (parser.is_used("wavelength")) {
-        wavelength = parser.get<float>("wavelength");
-        if (do_validate && reader.get_wavelength()
+    if (options.wavelength) {
+        wavelength = *options.wavelength;
+        if (options.do_validate && reader.get_wavelength()
             && reader.get_wavelength().value() != wavelength) {
             fmt::print(
               "Warning: Wavelength mismatch:\n    Argument: {} Å\n    Reader:   {} Å\n",
@@ -675,12 +751,12 @@ int main(int argc, char **argv) {
                num_threads_per_block);
     fmt::print(
       "Blocks:      {:4d} x {:<4d} = {}\n", blocks_dims.x, blocks_dims.y, num_blocks);
-    fmt::print("Running with {} CPU threads\n", num_cpu_threads);
+    fmt::print("Running with {} CPU threads\n", options.num_cpu_threads);
 
     auto mask = upload_mask(reader);
 
     // Create a mask image for debugging
-    if (do_writeout) {
+    if (options.do_writeout) {
         auto image_mask =
           std::vector<std::array<uint8_t, 3>>(width * height, {0, 0, 0});
 
@@ -703,10 +779,10 @@ int main(int argc, char **argv) {
 
 #pragma region Resolution Filtering
     // If set, apply resolution filtering
-    if (dmin > 0 || dmax > 0) {
+    if (options.dmin > 0 || options.dmax > 0) {
         apply_resolution_filtering(
-          mask, width, height, wavelength, detector, dmin, dmax);
-        if (do_writeout) {
+          mask, width, height, wavelength, detector, options.dmin, options.dmax);
+        if (options.do_writeout) {
             // Copy the mask back from the GPU
             auto calculated_mask = std::vector<uint8_t>(width * height, 0);
             cuda_check(cudaMemcpy2D(calculated_mask.data(),
@@ -752,7 +828,7 @@ int main(int argc, char **argv) {
     auto validation_mismatches = std::atomic<int>(0);
     auto fatal_error = std::atomic<bool>(false);
 
-    auto cpu_sync = std::barrier{num_cpu_threads};
+    auto cpu_sync = std::barrier{options.num_cpu_threads};
 
     auto png_write_mutex = std::mutex{};
 
@@ -760,8 +836,8 @@ int main(int argc, char **argv) {
 
     // Create a PipeHandler object if the pipe file descriptor is provided
     std::unique_ptr<PipeHandler> pipeHandler = nullptr;
-    if (pipe_fd != -1) {
-        pipeHandler = std::make_unique<PipeHandler>(pipe_fd);
+    if (options.pipe_fd != -1) {
+        pipeHandler = std::make_unique<PipeHandler>(options.pipe_fd);
     }
 
     // Create a unique pointer to store the image slices if this is a rotation dataset
@@ -792,7 +868,7 @@ int main(int argc, char **argv) {
         fmt::print("Dataset type: {}\n", fmt::styled("Rotation set", fmt_magenta));
     } else {
         fmt::print("Dataset type: {}\n", fmt::styled("Still set", fmt_magenta));
-        if (save_to_h5) {
+        if (options.save_to_h5) {
             // A map we will use to save results as we go.
             reflection_centers_2d =
               std::make_unique<std::map<int, std::vector<float>>>();
@@ -839,7 +915,7 @@ int main(int argc, char **argv) {
                 if (image_num >= num_images) {
                     break;
                 }
-                auto offset_image_num = image_num + parser.get<uint32_t>("start-index");
+                auto offset_image_num = image_num + options.start_index;
                 try {
                     {
                         // TODO:
@@ -863,7 +939,7 @@ int main(int argc, char **argv) {
                                 current_time - last_image_received)
                                 .count();
 
-                            if (elapsed_wait_time > wait_timeout) {
+                            if (elapsed_wait_time > options.wait_timeout) {
                                 logger.warn("Timeout waiting for image {}",
                                             offset_image_num);
                                 global_stop.request_stop();
@@ -953,7 +1029,7 @@ int main(int argc, char **argv) {
 
 #pragma region Spotfinding
                     // When done, launch the spotfind kernel
-                    switch (dispersion_algorithm.algorithm) {
+                    switch (options.dispersion_algorithm.algorithm) {
                     case DispersionAlgorithm::Algorithm::DISPERSION:
                         call_do_spotfinding_dispersion(blocks_dims,
                                                        gpu_thread_block_size,
@@ -975,7 +1051,7 @@ int main(int argc, char **argv) {
                                                      height,
                                                      trusted_px_max,
                                                      &device_results,
-                                                     do_writeout);
+                                                     options.do_writeout);
                         break;
                     }
                     post.record(stream);
@@ -1000,7 +1076,7 @@ int main(int argc, char **argv) {
                                                             host_image.get(),
                                                             width,
                                                             height,
-                                                            min_spot_size);
+                                                            options.min_spot_size);
 
                     auto boxes = connected_components_2d->get_boxes();
                     size_t num_strong_pixels =
@@ -1016,17 +1092,18 @@ int main(int argc, char **argv) {
                         // Store the connected components slice in the map
                         (*rotation_slices)[offset_image_num] =
                           std::move(connected_components_2d);
-                    } else if (save_to_h5 | output_for_index) {
+                    } else if (options.save_to_h5 | options.output_for_index) {
                         std::vector<Reflection3D> reflections =
                           connected_components_2d->find_2d_components(
-                            min_spot_size, max_peak_centroid_separation);
+                            options.min_spot_size,
+                            options.max_peak_centroid_separation);
                         for (const auto &r : reflections) {
                             auto [x, y, z] = r.center_of_mass();
                             centers_of_mass.push_back(x);
                             centers_of_mass.push_back(y);
                             centers_of_mass.push_back(z + offset_image_num);
                         }
-                        if (save_to_h5) {
+                        if (options.save_to_h5) {
                             // if we want live integration, these will need moving up a section.
                             std::vector<double> spot_intensities;
                             std::vector<double> spot_covariances;
@@ -1081,7 +1158,7 @@ int main(int argc, char **argv) {
                     // Now, wait for stream to finish
                     cuda_check(cudaStreamSynchronize(stream));
 
-                    if (do_writeout) {
+                    if (options.do_writeout) {
                         // Build an image buffer
                         auto buffer = std::vector<std::array<uint8_t, 3>>(
                           width * height, {0, 0, 0});
@@ -1151,10 +1228,10 @@ int main(int argc, char **argv) {
                     if (pipeHandler != nullptr) {
                         // Create a JSON object to store the data
                         json json_data = {{"num_strong_pixels", num_strong_pixels},
-                                          {"file", file},
+                                          {"file", options.file},
                                           {"file-number", image_num},
                                           {"n_spots_total", boxes.size()}};
-                        if (output_for_index) {
+                        if (options.output_for_index) {
                             json_data["spot_centers"] = centers_of_mass;
                         }
                         // Send the JSON data through the pipe
@@ -1163,7 +1240,7 @@ int main(int argc, char **argv) {
 #pragma endregion Connected Components
 
 #pragma region Validation
-                    if (do_validate) {
+                    if (options.do_validate) {
                         // Count the number of pixels
                         size_t num_strong_pixels = 0;
                         for (int y = 0; y < height; ++y) {
@@ -1207,7 +1284,7 @@ int main(int argc, char **argv) {
                         }
 
                     } else {
-                        if (num_cpu_threads == 1) {
+                        if (options.num_cpu_threads == 1) {
                             logger.info(
                               "Thread {:2d} finished image {:4d}\n"
                               "       Copy: {:5.1f} ms\n"
@@ -1269,7 +1346,7 @@ int main(int argc, char **argv) {
 
     // Spawn the reader threads
     std::vector<std::jthread> threads;
-    for (int thread_id = 0; thread_id < num_cpu_threads; ++thread_id) {
+    for (int thread_id = 0; thread_id < options.num_cpu_threads; ++thread_id) {
         threads.emplace_back(worker, thread_id);
     }
     // For now, just wait on all threads to finish
@@ -1289,14 +1366,18 @@ int main(int argc, char **argv) {
         }
 
         // Step 2: Call find_3d_components
-        auto reflections_3d = ConnectedComponents::find_3d_components(
-          slices, width, height, min_spot_size_3d, max_peak_centroid_separation);
+        auto reflections_3d =
+          ConnectedComponents::find_3d_components(slices,
+                                                  width,
+                                                  height,
+                                                  options.min_spot_size_3d,
+                                                  options.max_peak_centroid_separation);
 
         // Step 3: Output the 3D reflections
         logger.info(
           fmt::format("Found {} spots", fmt::styled(reflections_3d.size(), fmt_cyan)));
 
-        if (do_writeout) {
+        if (options.do_writeout) {
             std::ofstream out("3d_reflections.txt");
             for (const auto &reflection : reflections_3d) {
                 auto [x, y, z] = reflection.center_of_mass();
@@ -1392,7 +1473,7 @@ int main(int argc, char **argv) {
         }
 #pragma endregion Calculate spot variances
 
-        if (save_to_h5) {
+        if (options.save_to_h5) {
             // Step 4: Write the 3D reflections to a `.h5` file using ReflectionTable
             logger.debug("Writing 3D reflections to HDF5 file");
 
@@ -1432,7 +1513,8 @@ int main(int argc, char **argv) {
         }
 
         logger.info("3D spot analysis complete");
-    } else if (save_to_h5) {  // i.e. not rotation, but want to save results to disk.
+    } else if (options
+                 .save_to_h5) {  // i.e. not rotation, but want to save results to disk.
         logger.info("Processing 2D spots");
         logger.debug("Writing 2D reflections to HDF5 file");
 

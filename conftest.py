@@ -30,7 +30,6 @@ def set_env_vars():
     os.environ["INDEXER"] = os.fspath(ROOT_DIR / "build/bin/baseline_indexer")
     os.environ["SPOTFINDER"] = os.fspath(ROOT_DIR / "build/bin/spotfinder")
     os.environ["PREDICTOR"] = os.fspath(ROOT_DIR / "build/bin/baseline_predictor")
-    os.environ["SPOTFINDER_32BIT"] = os.fspath(ROOT_DIR / "build/bin/spotfinder32")
     os.environ["INTEGRATOR"] = os.fspath(ROOT_DIR / "build/bin/integrator")
     os.environ["SSX_INTEGRATOR"] = os.fspath(ROOT_DIR / "build/bin/ssx_integrate32")
     os.environ["BASELINE_INTEGRATOR"] = os.fspath(
