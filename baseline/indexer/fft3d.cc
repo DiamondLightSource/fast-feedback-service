@@ -5,8 +5,8 @@
 #include <Eigen/Dense>
 #include <algorithm>
 #include <chrono>
-#include <experimental/mdspan>
 #include <map>
+#include <mdspan/mdspan.hpp>
 #include <stack>
 #include <tuple>
 
@@ -20,8 +20,7 @@ using Eigen::Vector3i;
 #include <cmath>
 
 template <typename T>
-using mdspan_type =
-  std::experimental::mdspan<T, std::experimental::dextents<size_t, 2>>;
+using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 
 using namespace pocketfft;
 

@@ -9,12 +9,11 @@
 #include <dx2/beam.hpp>
 #include <dx2/experiment.hpp>
 #include <dx2/goniometer.hpp>
-#include <experimental/mdspan>
+#include <mdspan/mdspan.hpp>
 #include <vector>
 
 // Define a 2D mdspan type alias for double precision
-using mdspan_2d_double =
-  std::experimental::mdspan<double, std::experimental::dextents<size_t, 2>>;
+using mdspan_2d_double = Kokkos::mdspan<double, Kokkos::dextents<size_t, 2>>;
 
 /**
  * @brief Structure to hold pixel coordinate extents for reflection bounding

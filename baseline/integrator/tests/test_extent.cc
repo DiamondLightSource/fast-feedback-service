@@ -98,8 +98,7 @@ TEST_F(ExtentTest, ComputeKabschBoundingBoxes) {
     ASSERT_EQ(xyzcal_flat.size(), num_reflections * 3);
 
     // Wrap flat arrays as 2D mdspan views for compute_kabsch_bounding_boxes
-    using mdspan_2d_double =
-      std::experimental::mdspan<double, std::experimental::dextents<size_t, 2>>;
+    using mdspan_2d_double = Kokkos::mdspan<double, Kokkos::dextents<size_t, 2>>;
     mdspan_2d_double s1_vectors(s1_flat.data(), num_reflections, 3);
     mdspan_2d_double phi_column(xyzcal_flat.data(), num_reflections, 3);
 

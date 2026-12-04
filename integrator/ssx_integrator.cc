@@ -15,10 +15,10 @@
 #include <dx2/goniometer.hpp>
 #include <dx2/h5/h5read_processed.hpp>
 #include <dx2/reflection.hpp>
-#include <experimental/mdspan>
 #include <fstream>
 #include <gemmi/unitcell.hpp>
 #include <iostream>
+#include <mdspan/mdspan.hpp>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <numeric>
@@ -53,8 +53,7 @@ using Eigen::Vector3d;
 
 // Define a 2D mdspan type alias for convenience
 template <typename T>
-using mdspan_type =
-  std::experimental::mdspan<T, std::experimental::dextents<size_t, 2>>;
+using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 
 // Global stop token for picking up user cancellation
 std::stop_source global_stop;
