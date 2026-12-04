@@ -263,6 +263,7 @@ target_link_libraries(ffs_common PUBLIC
 # Reading images and their metadata through dx2, shared by the GPU programs
 add_library(ffs_image STATIC
     src/ffs/cbf_image_source.cc
+    src/ffs/frame_reader.cc
     src/ffs/image_metadata.cc
     src/ffs/shm_image_source.cc
 )

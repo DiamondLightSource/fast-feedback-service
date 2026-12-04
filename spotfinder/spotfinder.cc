@@ -34,6 +34,7 @@
 #include "cuda_arg_parser.hpp"
 #include "cuda_common.hpp"
 #include "ffs_logger.hpp"
+#include "frame_reader.hpp"
 #include "image_metadata.hpp"
 #include "kernels/masking.cuh"
 #include "shm_image_source.hpp"
@@ -920,8 +921,9 @@ int run(const SpotfinderOptions &options,
             arrived_at_barrier = true;
             CudaEvent start, copy, post, postcopy, end;
 
-            // Get the time the lastimage was received to avoid waiting for too long
-            auto last_image_received = std::chrono::steady_clock::now();
+            // This thread's clock for how long it may go without a frame
+            FrameReader frame_reader(
+              source, std::chrono::duration<double>(options.wait_timeout), stop_token);
 
             while (!stop_token.stop_requested()) {
                 auto image_num = next_image.fetch_add(1);
@@ -931,38 +933,16 @@ int run(const SpotfinderOptions &options,
                 auto offset_image_num = image_num + options.start_index;
                 try {
 #pragma region Decompression
-                    // Wait for the frame with what is left of the time allowed since
-                    // this thread last saw one arrive
-                    const auto wait_start = std::chrono::steady_clock::now();
-                    const auto allowed =
-                      std::chrono::duration<double>(options.wait_timeout);
-                    const auto remaining =
-                      std::chrono::duration_cast<std::chrono::milliseconds>(
-                        allowed - (wait_start - last_image_received));
-                    if (!source.wait_for_frame(
-                          offset_image_num,
-                          std::max(remaining, std::chrono::milliseconds{0}),
-                          stop_token)) {
-                        if (!stop_token.stop_requested()) {
-                            logger.warn("Timeout waiting for image {}",
-                                        offset_image_num);
-                            global_stop.request_stop();
-                        }
+                    const auto read = frame_reader.read(
+                      offset_image_num,
+                      std::span{host_image.get(), static_cast<size_t>(width) * height});
+                    if (read == FrameReader::Result::TimedOut) {
+                        logger.warn("Timeout waiting for image {}", offset_image_num);
+                        global_stop.request_stop();
+                    }
+                    if (read != FrameReader::Result::Read) {
                         break;
                     }
-                    last_image_received = std::chrono::steady_clock::now();
-                    time_waiting_for_images +=
-                      std::chrono::duration<double>(last_image_received - wait_start)
-                        .count();
-
-                    // dx2 reads and decodes straight into the pinned buffer
-                    source.read_frame_into(
-                      offset_image_num,
-                      dx2::FrameView{
-                        std::as_writable_bytes(std::span{
-                          host_image.get(), static_cast<size_t>(width) * height}),
-                        dx2::pixel_type_of_v<pixel_t>,
-                        {height, width}});
 
                     start.record(stream);
                     // Copy the image to GPU
@@ -1284,6 +1264,7 @@ int run(const SpotfinderOptions &options,
                     break;
                 }
             }
+            time_waiting_for_images += frame_reader.time_waiting().count();
         } catch (const std::exception &e) {
             logger.error(
               "Thread {} stopped on an unrecoverable error: {}", thread_id, e.what());
