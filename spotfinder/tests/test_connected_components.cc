@@ -19,7 +19,7 @@
 namespace {
 
 /// Build a single-frame signal (z = 0) at integer pixel (x, y).
-Signal make_signal(uint32_t x, uint32_t y, pixel_t intensity) {
+Signal make_signal(uint32_t x, uint32_t y, uint32_t intensity) {
     return Signal{x, y, std::optional<int>(0), intensity, 0};
 }
 

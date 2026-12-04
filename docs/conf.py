@@ -112,7 +112,7 @@ exhale_args = {
     "exhaleDoxygenStdin": textwrap.dedent(
         """\
         INPUT            = ../include ../src ../integrator ../spotfinder \\
-                           ../baseline ../h5read
+                           ../baseline
         RECURSIVE        = YES
         FILE_PATTERNS    = *.hpp *.h *.cuh *.cc *.cpp *.cu
         # Tests are not API, and dx2 is a submodule with its own docs.

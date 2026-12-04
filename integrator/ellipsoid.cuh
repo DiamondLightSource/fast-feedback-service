@@ -4,7 +4,6 @@
 
 #include <cstddef>
 
-#include "h5read.h"
 #include "integrator.cuh"
 #include "integrator/background.hpp"
 #include "integrator/background_pool.hpp"
@@ -26,6 +25,8 @@ struct Mat2D {
 
 constexpr uint32_t ELLIPSOID_THREADS = 128;
 
+/// Instantiated in ellipsoid.cu for uint16_t and uint32_t pixels
+template <typename pixel_t>
 void compute_ellipsoid_integrate(pixel_t *d_image,
                                  size_t image_pitch,
                                  uint32_t width,
@@ -43,7 +44,7 @@ void compute_ellipsoid_integrate(pixel_t *d_image,
                                  size_t num_reflections_this_image,
                                  const uint8_t *d_mask,
                                  uint32_t max_corner_tile_corners,
-                                 accumulator_t *d_foreground_sum,
+                                 accumulator_for<pixel_t> *d_foreground_sum,
                                  uint32_t *d_foreground_count,
                                  BackgroundPool background_pool,
                                  uint32_t *d_background_spill,

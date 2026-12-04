@@ -239,12 +239,11 @@ print_status "Rewriting RPATHs"
 platlib="$("$PREFIX/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["platlib"])')"
 shopt -s nullglob
 libraries=("$platlib"/ffs/*.so "$platlib"/ffbidx/*.so "$platlib"/lib64/*.so*)
-installed=("$PREFIX"/bin/spotfinder "$PREFIX"/bin/spotfinder32 \
-           "$PREFIX"/bin/baseline_indexer "$PREFIX"/bin/integrator \
-           "$PREFIX"/bin/integrator32 "$PREFIX"/bin/ffs_banner \
+installed=("$PREFIX"/bin/spotfinder "$PREFIX"/bin/baseline_indexer \
+           "$PREFIX"/bin/integrator "$PREFIX"/bin/ffs_banner \
            "${libraries[@]}")
 shopt -u nullglob
-if [[ ${#installed[@]} -lt 5 ]]; then
+if [[ ${#installed[@]} -lt 3 ]]; then
     print_error "The install produced fewer artifacts than expected in $PREFIX."
     print_error "Found: ${installed[*]:-nothing}"
     exit 1
@@ -277,8 +276,7 @@ check_elf() {
     fi
 }
 
-for binary in spotfinder spotfinder32 baseline_indexer integrator \
-              integrator32 ffs_banner; do
+for binary in spotfinder baseline_indexer integrator ffs_banner; do
     path="$PREFIX/bin/$binary"
     if [[ ! -x "$path" ]]; then
         print_error "$binary was not installed"

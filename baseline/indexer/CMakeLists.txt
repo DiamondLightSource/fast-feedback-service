@@ -20,7 +20,7 @@ target_include_directories(baseline_indexer PRIVATE ${CMAKE_SOURCE_DIR}/baseline
 target_link_libraries(baseline_indexer
     PRIVATE
     fmt::fmt
-    dx2
+    dx2::dx2
     Eigen3::Eigen
     pocketfft
     argparse
@@ -37,6 +37,6 @@ install(TARGETS baseline_indexer RUNTIME DESTINATION ${FFS_INSTALL_BINDIR} COMPO
 # Create Python module
 nanobind_add_module(index index_module.cpp)
 target_include_directories(index PRIVATE ${CMAKE_SOURCE_DIR}/baseline/predictor)
-target_link_libraries(index PRIVATE Eigen3::Eigen dx2 Python::Module)
+target_link_libraries(index PRIVATE Eigen3::Eigen dx2::dx2 Python::Module)
 
 install(TARGETS index LIBRARY DESTINATION ${FFS_INSTALL_PYTHONDIR} COMPONENT ffs)

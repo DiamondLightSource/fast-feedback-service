@@ -59,7 +59,7 @@ class FFSArgumentParser : public argparse::ArgumentParser {
      * define their specific file input argument patterns (e.g., single file,
      * reflection + experiment files, etc.).
      */
-    virtual void add_h5read_arguments() = 0;
+    virtual void add_input_arguments() = 0;
 
     /**
      * @brief Parses command-line arguments and returns structured
@@ -88,6 +88,7 @@ class FFSArgumentParser : public argparse::ArgumentParser {
      */
     virtual void post_parse();
 
-    FFSArguments _arguments{};       ///< Internal storage for parsed arguments
-    bool _activated_h5read = false;  ///< Flag indicating if HDF5 arguments were added
+    FFSArguments _arguments{};  ///< Internal storage for parsed arguments
+    bool _input_arguments_added =
+      false;  ///< Whether the input file arguments were added
 };

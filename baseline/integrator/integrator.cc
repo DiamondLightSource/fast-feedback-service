@@ -14,7 +14,8 @@
 #include <dx2/experiment.hpp>
 #include <dx2/experiment_list.hpp>
 #include <dx2/goniometer.hpp>
-#include <dx2/h5/h5read_processed.hpp>
+#include <dx2/h5/h5read.hpp>
+#include <dx2/image/h5_image_source.hpp>
 #include <dx2/reflection.hpp>
 #include <filesystem>
 #include <fstream>
@@ -29,7 +30,7 @@
 #include "banner.hpp"
 #include "common.hpp"
 #include "ffs_logger.hpp"
-#include "h5read.h"
+#include "image_metadata.hpp"
 #include "integrator/background.hpp"
 #include "integrator/coordinate_system.hpp"
 #include "integrator/extent.hpp"
@@ -53,11 +54,11 @@ enum class FGAlgorithm : uint8_t { Ellipsoid, Dials };
 class BaselineIntegratorArgumentParser : public FFSArgumentParser {
   public:
     BaselineIntegratorArgumentParser() : FFSArgumentParser() {
-        add_h5read_arguments();
+        add_input_arguments();
         add_integrator_arguments();
     }
 
-    void add_h5read_arguments() override {
+    void add_input_arguments() override {
         add_argument("reflection")
           .metavar("strong.refl")
           .help("Input reflection table")
@@ -247,16 +248,13 @@ struct SharedConstants {
 
 Accumulator process_image_range(
   ImageRange range,
-  Experiment &expt,
+  dx2::ImageSource &source,
+  const std::vector<uint8_t> &mask,
   std::unordered_map<int, std::vector<size_t>> &reflections_by_image,
   const SharedConstants &constants) {
     Accumulator accumulator;
 
-    std::string filename = expt.imagesequence().filename();
-    H5Read reader(filename);
-
-    auto [image_slow, image_fast] = reader.image_shape();
-    auto mask = reader.get_mask().value();
+    auto [image_slow, image_fast] = source.shape();
 
     int global_x_min = constants.global_x_min;
     int global_y_min = constants.global_y_min;
@@ -269,10 +267,10 @@ Accumulator process_image_range(
 
     for (size_t j = range.begin; j < range.end; j++) {
         auto t1 = std::chrono::system_clock::now();
-        if (!reader.is_image_available(j)) continue;
+        if (!source.frame_available(j)) continue;
 
-        auto image = reader.get_image(j);
-        const auto *img = image.data.data();
+        const dx2::Frame image = source.read_frame(j);
+        const auto *img = image.view().as<uint16_t>().data();
         auto t2 = std::chrono::system_clock::now();
 
         // calculate dxy array (arrays of distances in kabsch space from pixel corners to xyzcal)
@@ -904,10 +902,21 @@ int main(int argc, char **argv) {
 
     // Now load some image data and loop through:
     std::string filename = expt.imagesequence().filename();
-    auto reader = H5Read(filename);
-    size_t n_images = reader.get_number_of_images();
-    auto [image_slow, image_fast] = reader.image_shape();
-    auto mask = reader.get_mask().value();
+    // One source serves every thread. The image loop takes counts as 16-bit, so any
+    // other pixel type is refused before the first frame.
+    dx2::H5ImageSource source(filename, dx2::H5ImageSource::Options{.swmr = true});
+    if (source.pixel_type() != dx2::PixelType::UInt16) {
+        logger.error("Image data is {}; the baseline integrator reads uint16 only",
+                     dx2::pixel_type_name(source.pixel_type()));
+        return 1;
+    }
+    const ImageMetadata metadata = read_nexus_metadata(source);
+    if (!metadata.mask) {
+        logger.error("{} has no pixel mask", filename);
+        return 1;
+    }
+    const std::vector<uint8_t> &mask = *metadata.mask;
+    size_t n_images = source.num_frames();
 
     int bbox_extent_width = global_x_max - global_x_min + 1;
     int bbox_extent_height = global_y_max - global_y_min + 1;
@@ -963,8 +972,8 @@ int main(int argc, char **argv) {
     logger.info("About to start parallelisation");
     for (size_t t = 0; t < nthreads; t++) {
         workers.emplace_back([&, t] {
-            thread_accs[t] = std::move(
-              process_image_range(ranges[t], expt, reflections_by_image, constants));
+            thread_accs[t] = std::move(process_image_range(
+              ranges[t], source, mask, reflections_by_image, constants));
         });
     }
 

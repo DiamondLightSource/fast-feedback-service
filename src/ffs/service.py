@@ -23,8 +23,6 @@ from workflows.services.common_service import CommonService
 
 import ffs.index
 from ffs._common import (
-    DeviceProbeFailed,
-    ExecutableNotFound,
     find_executable,
     setup_rich_logging,
 )
@@ -278,9 +276,9 @@ def find_first_cbf_number(template: Path) -> int | None:
     return min(numbers, default=None)
 
 
-def _find_spotfinder() -> tuple[Path, Path]:
+def _find_spotfinder() -> Path:
     """
-    Finds and sets the path to the spotfinder executable
+    Finds the path to the spotfinder executable
 
     Verifies that the spotfinder can run and enumerate devices.
 
@@ -288,29 +286,11 @@ def _find_spotfinder() -> tuple[Path, Path]:
         Path: The path to the spotfinder executable
 
     Raises:
-        ExecutableNotFound: Either variant is missing.
-        DeviceProbeFailed: A variant ran but could not enumerate GPU
+        ExecutableNotFound: The spotfinder is missing.
+        DeviceProbeFailed: The spotfinder ran but could not enumerate GPU
             devices.
     """
-    spotfinder_path = find_executable("SPOTFINDER", "spotfinder")
-
-    # Make sure that we have a spotfinder32 at the same location
-    spotfinder_32 = spotfinder_path.parent / "spotfinder32"
-    if not spotfinder_32.is_file():
-        raise ExecutableNotFound("Could not find spotfinder32 variant")
-
-    proc = subprocess.run(
-        [spotfinder_32, "--list-devices"], capture_output=True, text=True
-    )
-    if proc.returncode:
-        detail = (
-            proc.stderr.strip() or proc.stdout.strip() or f"exit code {proc.returncode}"
-        )
-        raise DeviceProbeFailed(
-            f"Found spotfinder32 but it failed to enumerate devices: {detail}"
-        )
-
-    return (spotfinder_path, spotfinder_32)
+    return find_executable("SPOTFINDER", "spotfinder", probe=True)
 
 
 class MessageOrderResolver:
@@ -361,7 +341,7 @@ class MessageOrderResolver:
 class GPUPerImageAnalysis(CommonService):
     _service_name = "GPU Per-Image-Analysis"
     _logger_name = "spotfinder.service"
-    _spotfinder_executable: tuple[Path, Path]
+    _spotfinder_executable: Path
     _spotfind_proc: subprocess.Popen | None = None
 
     def initializing(self):
@@ -561,10 +541,9 @@ class GPUPerImageAnalysis(CommonService):
 
         # Now run the spotfinder
         if parameters.is_cbf:
-            # CBF is natively 32-bit, so go straight to the 32-bit spotfinder.
             # The spotfinder reports images from index 0, so place them in
             # the collection with the start index of the request.
-            command = [str(self._spotfinder_executable[1]), str(data_path)]
+            command = [str(self._spotfinder_executable), str(data_path)]
             if parameters.is_cbf_template:
                 command += [
                     "--images",
@@ -575,7 +554,7 @@ class GPUPerImageAnalysis(CommonService):
             file_number_offset = parameters.start_frame_index
         else:
             command = [
-                str(self._spotfinder_executable[0]),
+                str(self._spotfinder_executable),
                 str(data_path),
                 "--images",
                 str(parameters.number_of_frames),
@@ -670,11 +649,7 @@ class GPUPerImageAnalysis(CommonService):
         read_and_send_data_thread.start()
 
         # Wait for the process to finish
-        if self._spotfind_proc.wait() == 32:
-            self.log.info("Spotfinder exited indicating data is 32-bit, relaunching")
-            # We need to run the 32-bit version of the spotfinder instead....
-            command[0] = str(self._spotfinder_executable[1])
-            self._spotfind_proc = subprocess.Popen(command, pass_fds=[write_fd])
+        self._spotfind_proc.wait()
 
         # Close the write end of the pipe (for this process)
         # spotfind_process will hold the write end open until it is done

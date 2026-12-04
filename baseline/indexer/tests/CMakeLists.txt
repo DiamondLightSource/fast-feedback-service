@@ -2,7 +2,7 @@ include(GoogleTest)
 
 add_executable(test_xyz_to_rlp test_xyz_to_rlp.cc)
 target_include_directories(test_xyz_to_rlp PRIVATE "${PROJECT_SOURCE_DIR}")
-target_link_libraries(test_xyz_to_rlp GTest::gtest_main dx2 Eigen3::Eigen nlohmann_json::nlohmann_json)
+target_link_libraries(test_xyz_to_rlp GTest::gtest_main dx2::dx2 Eigen3::Eigen nlohmann_json::nlohmann_json)
 
 add_executable(test_fft3d test_fft3d.cc)
 target_include_directories(test_fft3d PRIVATE "${PROJECT_SOURCE_DIR}")
@@ -14,11 +14,11 @@ target_link_libraries(test_flood_fill GTest::gtest_main fmt::fmt Eigen3::Eigen s
 
 add_executable(test_peaks_to_rlvs test_peaks_to_rlvs.cc)
 target_include_directories(test_peaks_to_rlvs PRIVATE "${PROJECT_SOURCE_DIR}")
-target_link_libraries(test_peaks_to_rlvs GTest::gtest_main fmt::fmt dx2 Eigen3::Eigen spdlog::spdlog ffs_common)
+target_link_libraries(test_peaks_to_rlvs GTest::gtest_main fmt::fmt dx2::dx2 Eigen3::Eigen spdlog::spdlog ffs_common)
 
 add_executable(test_combinations test_combinations.cc)
 target_include_directories(test_combinations PRIVATE "${PROJECT_SOURCE_DIR}")
-target_link_libraries(test_combinations GTest::gtest_main dx2 Eigen3::Eigen)
+target_link_libraries(test_combinations GTest::gtest_main dx2::dx2 Eigen3::Eigen)
 
 add_executable(test_assign_indices test_assign_indices.cc)
 target_include_directories(test_assign_indices PRIVATE "${PROJECT_SOURCE_DIR}")

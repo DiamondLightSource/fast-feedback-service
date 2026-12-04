@@ -1,4 +1,3 @@
-#include <bitshuffle.h>
 
 #include <Eigen/Dense>
 #include <algorithm>
@@ -13,7 +12,8 @@
 #include <dx2/experiment.hpp>
 #include <dx2/experiment_list.hpp>
 #include <dx2/goniometer.hpp>
-#include <dx2/h5/h5read_processed.hpp>
+#include <dx2/h5/h5read.hpp>
+#include <dx2/image/h5_image_source.hpp>
 #include <dx2/reflection.hpp>
 #include <fstream>
 #include <gemmi/unitcell.hpp>
@@ -26,14 +26,13 @@
 #include <string>
 #include <thread>
 
-#include "../spotfinder/cbfread.hpp"
-#include "../spotfinder/shmread.hpp"
 #include "common.hpp"
 #include "cuda_arg_parser.hpp"
 #include "cuda_common.hpp"
 #include "ellipsoid.cuh"
 #include "ffs_logger.hpp"
-#include "h5read.h"
+#include "frame_reader.hpp"
+#include "image_metadata.hpp"
 #include "integrator/background.cuh"
 #include "integrator/background.hpp"
 #include "integrator/background_pool.hpp"
@@ -85,11 +84,11 @@ inline fastvec::Vector3D to_vector3d(const Eigen::Vector3d &v) {
 class SSXIntegratorArgumentParser : public CUDAArgumentParser {
   public:
     SSXIntegratorArgumentParser() : CUDAArgumentParser() {
-        add_h5read_arguments();      // Override to use refl + expt
+        add_input_arguments();       // Override to use refl + expt
         add_integrator_arguments();  // Add integrator-specific args
     }
 
-    void add_h5read_arguments() override {
+    void add_input_arguments() override {
         add_argument("--reflection", "-r")
           .metavar("strong.refl")
           .help("Input reflection table")
@@ -100,7 +99,7 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
           .help("Input experiment list")
           .action([&](const std::string &value) { _experiment_filepath = value; });
 
-        _activated_h5read = true;
+        _input_arguments_added = true;
     }
 
     auto const reflections() const -> std::string {
@@ -138,6 +137,14 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
 #pragma endregion Argument Parsing
 
 #pragma region Application Entry
+template <typename pixel_t>
+int run(SSXIntegratorArgumentParser &parser,
+        ReflectionTable &reflections,
+        ExperimentList &elist,
+        uint32_t num_cpu_threads,
+        const ImageMetadata &metadata,
+        dx2::ImageSource &source);
+
 int main(int argc, char **argv) {
     logger.info("ssx_integrator {}", ffs_version());
 
@@ -146,7 +153,6 @@ int main(int argc, char **argv) {
     auto args = parser.parse_args(argc, argv);
     const auto reflection_file = parser.reflections();
     const auto experiment_file = parser.experiment();
-    float wait_timeout = 1.0;
 
     // Get threading parameters (0 = auto-select)
     uint32_t num_cpu_threads = parser.get<uint32_t>("threads");
@@ -170,7 +176,6 @@ int main(int argc, char **argv) {
     logger.info("Loading data from file: {}", reflection_file);
     ReflectionTable reflections(reflection_file);
 
-#pragma region Data preparation
     // Parse experiment list from JSON
     std::ifstream f(experiment_file);
     json elist_json_obj;
@@ -190,6 +195,66 @@ int main(int argc, char **argv) {
         logger.error("Unable to create experiment: {}", ex.what());
         std::exit(1);
     }
+    Experiment &expt = elist[0];
+
+    // The images are those of the first experiment's image sequence, opened for
+    // reading while the file grows
+    const std::string images_file = expt.imagesequence().filename();
+    std::unique_ptr<dx2::H5ImageSource> source;
+    ImageMetadata metadata;
+    try {
+        source = std::make_unique<dx2::H5ImageSource>(
+          images_file, dx2::H5ImageSource::Options{.swmr = true});
+        metadata = read_nexus_metadata(*source);
+    } catch (const std::exception &e) {
+        logger.error("Could not open the images in {}: {}", images_file, e.what());
+        return 1;
+    }
+
+    // The pixel type is fixed for the run by what the source reports. The kernels are
+    // instantiated for unsigned 16- and 32-bit counts only.
+    switch (source->pixel_type()) {
+    case dx2::PixelType::UInt16:
+        return run<uint16_t>(
+          parser, reflections, elist, num_cpu_threads, metadata, *source);
+    case dx2::PixelType::UInt32:
+        return run<uint32_t>(
+          parser, reflections, elist, num_cpu_threads, metadata, *source);
+    default:
+        logger.error("Image data is {}; only uint16 and uint32 pixels are supported",
+                     dx2::pixel_type_name(source->pixel_type()));
+        return 1;
+    }
+}
+
+/**
+ * @brief Integrate every image the source provides.
+ *
+ * Everything from the open source onwards. Only the image pass depends on the
+ * pixel type: it fixes the host buffers, the device images, the kernels the
+ * workers launch and the width of the foreground accumulator. The rest of the
+ * pipeline is instantiated with it.
+ *
+ * @tparam pixel_t The pixel type of the source's images.
+ * @param parser The parsed command line.
+ * @param reflections The input reflection table.
+ * @param elist The experiments to integrate.
+ * @param num_cpu_threads Worker threads, with auto resolved.
+ * @param metadata The mask of the images; the geometry is the experiments'.
+ * @param source The open image source.
+ * @return The process exit code.
+ */
+template <typename pixel_t>
+int run(SSXIntegratorArgumentParser &parser,
+        ReflectionTable &reflections,
+        ExperimentList &elist,
+        uint32_t num_cpu_threads,
+        const ImageMetadata &metadata,
+        dx2::ImageSource &source) {
+    float wait_timeout = 1.0;
+
+#pragma region Data preparation
+    // Beam and detector are shared by every experiment, so read from the first
     Experiment &expt = elist[0];
 
     const uint32_t background_pool_entries_per_reflection =
@@ -522,24 +587,9 @@ int main(int argc, char **argv) {
         reflections_by_image[key] = std::move(refl_indices);
     }
 
-    std::unique_ptr<Reader> reader_ptr;
-    std::string file = expt.imagesequence().filename();
-    reader_ptr = std::make_unique<H5Read>(file);
-    Reader &reader = *reader_ptr;
-    auto reader_mutex = std::mutex{};
-    size_t bytes_per_pixel = reader.get_element_size();
-    // Ensure this matches what we expect
-    if (bytes_per_pixel != sizeof(pixel_t)) {
-        fmt::print(
-          "Error: Data type mismatch; This executable only accepts {} bit != {}\n",
-          sizeof(pixel_t) * 8,
-          bytes_per_pixel * 8);
-        std::exit(bytes_per_pixel * 8);
-    }
     uint32_t num_images = max_img_no + 1;
-    uint32_t height = reader.image_shape()[0];
-    uint32_t width = reader.image_shape()[1];
-    auto trusted_px_max = reader.get_trusted_range()[1];
+    uint32_t height = source.shape()[0];
+    uint32_t width = source.shape()[1];
 
     // Work out how many blocks this is
     dim3 gpu_thread_block_size{32, 16};
@@ -566,7 +616,8 @@ int main(int argc, char **argv) {
     auto completed_images = std::atomic<int>(0);
 
     auto cpu_sync = std::barrier{num_cpu_threads};
-    double time_waiting_for_images = 0.0;
+    // Summed over the worker threads, so concurrent waits each count
+    std::atomic<double> time_waiting_for_images = 0.0;
 
 #pragma region Prep GPU Data Buffers
     // assumed panel_id = 0 i.e. single panel
@@ -656,21 +707,21 @@ int main(int argc, char **argv) {
     // Could precompute pixel to lab coords?
 
     std::vector<uint8_t> h_mask(static_cast<size_t>(width) * height, 1);
-    if (auto mask_opt = reader.get_mask()) {
-        const auto &mask_span = *mask_opt;
-        std::copy(mask_span.begin(), mask_span.end(), h_mask.begin());
-        logger.info("Using detector mask from reader ({} pixels)", mask_span.size());
+    if (metadata.mask) {
+        std::copy(metadata.mask->begin(), metadata.mask->end(), h_mask.begin());
+        logger.info("Using detector mask from the images ({} pixels)",
+                    metadata.mask->size());
     } else {
         logger.info("No detector mask available; treating all pixels as valid");
     }
     DeviceBuffer<uint8_t> d_mask(static_cast<size_t>(width) * height);
     d_mask.assign(h_mask.data());
 
-    DeviceBuffer<accumulator_t> d_foreground_sum(num_reflections);
+    DeviceBuffer<accumulator_for<pixel_t>> d_foreground_sum(num_reflections);
     DeviceBuffer<uint32_t> d_foreground_count(num_reflections);
 
-    cuda_check(
-      cudaMemset(d_foreground_sum.data(), 0, num_reflections * sizeof(accumulator_t)));
+    cuda_check(cudaMemset(
+      d_foreground_sum.data(), 0, num_reflections * sizeof(accumulator_for<pixel_t>)));
     cuda_check(
       cudaMemset(d_foreground_count.data(), 0, num_reflections * sizeof(uint32_t)));
     // An all-ones byte fill makes every key BG_POOL_EMPTY_KEY.
@@ -703,16 +754,13 @@ int main(int argc, char **argv) {
             auto host_image = make_cuda_pinned_malloc<pixel_t>(width * height);
             auto device_image = PitchedMalloc<pixel_t>(width, height);
 
-            // Buffer for reading compressed chunk data in
-            auto raw_chunk_buffer =
-              std::vector<uint8_t>(width * height * sizeof(pixel_t));
-
             // Let all threads do setup tasks before reading starts
             cpu_sync.arrive_and_wait();
             arrived_at_barrier = true;
 
-            // Get the time the lastimage was received to avoid waiting for too long
-            auto last_image_received = std::chrono::high_resolution_clock::now();
+            // This thread's clock for how long it may go without a frame
+            FrameReader frame_reader(
+              source, std::chrono::duration<double>(wait_timeout), stop_token);
 
             while (!stop_token.stop_requested()) {
                 auto image_num = next_image.fetch_add(1);
@@ -726,79 +774,17 @@ int main(int argc, char **argv) {
                     continue;
                 }
 
-                {
-                    // Do we really need the wait check in integration?
-                    std::scoped_lock lock(reader_mutex);
-                    auto swmr_wait_start_time =
-                      std::chrono::high_resolution_clock::now();
-
-                    // Check that our image is available and wait if not
-                    while (!reader.is_image_available(image_num)
-                           && !stop_token.stop_requested()) {
-                        auto current_time = std::chrono::high_resolution_clock::now();
-                        auto elapsed_wait_time =
-                          std::chrono::duration_cast<std::chrono::duration<double>>(
-                            current_time - last_image_received)
-                            .count();
-
-                        if (elapsed_wait_time > wait_timeout) {
-                            logger.warn("Timeout waiting for image {}", image_num);
-                            global_stop.request_stop();
-                            break;
-                        }
-                    }
-
-                    if (stop_token.stop_requested()) {
-                        break;
-                    }
-
-                    // If the image is available, update the last image received time
-                    last_image_received = std::chrono::high_resolution_clock::now();
-
-                    time_waiting_for_images +=
-                      std::chrono::duration_cast<std::chrono::duration<double>>(
-                        std::chrono::high_resolution_clock::now()
-                        - swmr_wait_start_time)
-                        .count();
-                }
-                // Sized buffer for the actual data read from file
-                std::span<uint8_t> buffer;
-                // Fetch the image data from the reader.. loop in case we need to wait
-                while (true) {
-                    {
-                        std::scoped_lock lock(reader_mutex);
-                        buffer = reader.get_raw_chunk(image_num, raw_chunk_buffer);
-                    }
-                    // /dev/shm we might not have an atomic write
-                    if (buffer.size() == 0) {
-                        logger.warn(
-                          "\033[1mRace Condition?!?? Got buffer size 0 for image "
-                          "{}. Sleeping.\033[0m",
-                          image_num);
-                        continue;
-                    }
-                    break;
-                }
-
-#pragma region Decompression
-                // Decompress this data, outside of the mutex.
-                // We do this here rather than in the reader, because we
-                // anticipate that we will want to eventually offload
-                // the decompression
+                // Read into pinned host memory, once the previous image's copy out of
+                // it has finished
                 copy_done.synchronize();
-                switch (reader.get_raw_chunk_compression()) {
-                case Reader::ChunkCompression::BITSHUFFLE_LZ4:
-                    bshuf_decompress_lz4(buffer.data() + 12,
-                                         host_image.get(),
-                                         width * height,
-                                         sizeof(pixel_t),
-                                         0);
-                    break;
-                case Reader::ChunkCompression::BYTE_OFFSET_32:
-                    decompress_byte_offset<pixel_t>(
-                      buffer,
-                      {host_image.get(),
-                       static_cast<std::span<pixel_t>::size_type>(width * height)});
+                const auto read = frame_reader.read(
+                  image_num,
+                  std::span{host_image.get(), static_cast<size_t>(width) * height});
+                if (read == FrameReader::Result::TimedOut) {
+                    logger.warn("Timeout waiting for image {}", image_num);
+                    global_stop.request_stop();
+                }
+                if (read != FrameReader::Result::Read) {
                     break;
                 }
 
@@ -853,6 +839,7 @@ int main(int argc, char **argv) {
                 logger.trace("Thread {} loaded image {}", thread_id, image_num);
                 completed_images += 1;
             }
+            time_waiting_for_images += frame_reader.time_waiting().count();
         });
     }
     // Wait for all threads to finish
@@ -871,9 +858,10 @@ int main(int argc, char **argv) {
                 n_integrated_images / total_time);
     if (time_waiting_for_images < 10) {
         logger.info("Total time waiting for images: {:.0f} ms",
-                    time_waiting_for_images * 1000);
+                    time_waiting_for_images.load() * 1000);
     } else {
-        logger.info("Total time waiting for images: {:.2f} s", time_waiting_for_images);
+        logger.info("Total time waiting for images: {:.2f} s",
+                    time_waiting_for_images.load());
     }
     cuda_check(cudaDeviceSynchronize());
 
@@ -897,7 +885,7 @@ int main(int argc, char **argv) {
 
     logger.info("Finalizing integration for {} reflections", num_reflections);
     // Allocate host buffers for results
-    std::vector<accumulator_t> h_foreground_sum(num_reflections);
+    std::vector<accumulator_for<pixel_t>> h_foreground_sum(num_reflections);
     std::vector<uint32_t> h_foreground_count(num_reflections);
     std::vector<double> h_background_mean(num_reflections);
     std::vector<double> h_background_sum_value(num_reflections);
