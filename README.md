@@ -78,7 +78,6 @@ source, is published at
 | [`spotfinder/`]     | CUDA implementation of the DIALS dispersion spotfinder      |
 | [`integrator/`]     | CUDA integrator, for rotation and SSX data                  |
 | [`baseline/`]       | CPU implementations of the spotfinder, indexer, predictor, refiner and integrator, used for comparison and for indexing rotation data |
-| [`h5read/`]         | A small C/C++ library to read HDF5 files in a standard way  |
 | [`include/`]        | Headers shared across the programs                          |
 | [`src/ffs/`]        | The Python service and pipelines, and the shared C++ sources |
 | [`dx2/`]            | Submodule of dx2, a C++ implementation of the dxtbx data model |
@@ -95,7 +94,6 @@ source, is published at
 [`spotfinder/`]: spotfinder/
 [`integrator/`]: integrator/
 [`baseline/`]: baseline/
-[`h5read/`]: h5read/
 [`include/`]: include/
 [`src/ffs/`]: src/ffs/
 [`dx2/`]: dx2/

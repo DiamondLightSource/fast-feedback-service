@@ -3,7 +3,6 @@ channels:
   - conda-forge
 dependencies:
   - benchmark=1.10.0
-  - bitshuffle=0.5.2
   - boost-cpp=1.85.0
   - ccache=4.14.3
   - cmake=4.4.3

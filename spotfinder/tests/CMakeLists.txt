@@ -10,7 +10,6 @@ target_include_directories(test_connected_components PRIVATE
 target_link_libraries(test_connected_components PRIVATE
     ffs_common
     dx2
-    h5read
     Boost::graph
     GTest::gtest_main
     Eigen3::Eigen

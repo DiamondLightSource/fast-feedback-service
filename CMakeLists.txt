@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.28...3.30)
 # Constraints on minimum version:
-# - h5read: FindHDF5 only creates interface targets on 3.20+
 # - dx2: declares 3.28 itself
 
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules")
@@ -307,7 +306,6 @@ endif()
 
 enable_testing()
 
-add_subdirectory(h5read)
 add_subdirectory(baseline)
 if(FFS_ENABLE_CUDA)
     add_subdirectory(spotfinder)
