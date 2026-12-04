@@ -19,7 +19,7 @@ dependencies:
   - hdf5=1.14.6
   - hdf5-external-filter-plugins=0.1.0
   - lz4-c=1.10.0
-  - mdspan=0.6.0
+  - mdspan=5.3.0
   - nanobind=3.1.0
   - ninja=1.13.2
   - nlohmann_json=3.12.0

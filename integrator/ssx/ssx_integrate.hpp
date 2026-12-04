@@ -1,7 +1,7 @@
 #pragma once
 #include <Eigen/Dense>
 #include <dx2/detector.hpp>
-#include <experimental/mdspan>
+#include <mdspan/mdspan.hpp>
 #include <optional>
 #include <vector>
 
@@ -12,8 +12,7 @@ using Vector3d = Eigen::Vector3d;
 using Vector2d = Eigen::Vector2d;
 
 template <typename T>
-using mdspan_type =
-  std::experimental::mdspan<T, std::experimental::dextents<size_t, 2>>;
+using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 
 std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
   mdspan_type<const double> &xyzcal_px,
