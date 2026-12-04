@@ -102,11 +102,17 @@ class Reflection3D {
         return com_cache_;
     }
 
-    int total_intensity() const {
+    /**
+     * @brief The sum of the reflection's pixel counts, in PHOTONS.
+     *
+     * Summed in double, as intensity.sum.value is in DIALS; the sum of
+     * 32-bit counts does not fit a 32-bit integer.
+     */
+    double total_intensity() const {
         if (com_cached_) {
             return total_intensity_cache_;
         }
-        int total_intensity = 0;
+        double total_intensity = 0;
         for (const auto &signal : signals_) {
             total_intensity += signal.intensity;
         }
@@ -274,7 +280,7 @@ class Reflection3D {
     // com cache for lazy evaluation
     mutable bool com_cached_;
     mutable std::tuple<float, float, float> com_cache_;
-    mutable int total_intensity_cache_;
+    mutable double total_intensity_cache_;
 
     /**
      * @brief Determines if the first signal

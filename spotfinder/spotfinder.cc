@@ -774,7 +774,7 @@ int main(int argc, char **argv) {
       reflection_centers_2d_mutex;  // Mutex to protect the reflection centers 2d map
     std::unique_ptr<std::map<int, std::vector<int>>> reflection_bbox_2d = nullptr;
     std::mutex reflection_bbox_2d_mutex;  // Mutex to protect the reflection bbox 2d map
-    std::unique_ptr<std::map<int, std::vector<int>>> reflection_intensities_mapptr =
+    std::unique_ptr<std::map<int, std::vector<double>>> reflection_intensities_mapptr =
       nullptr;
     std::mutex
       reflection_intensities_mutex;  // Mutex to protect the reflection intensities map
@@ -798,7 +798,7 @@ int main(int argc, char **argv) {
               std::make_unique<std::map<int, std::vector<float>>>();
             reflection_bbox_2d = std::make_unique<std::map<int, std::vector<int>>>();
             reflection_intensities_mapptr =
-              std::make_unique<std::map<int, std::vector<int>>>();
+              std::make_unique<std::map<int, std::vector<double>>>();
             reflection_covariances_2d =
               std::make_unique<std::map<int, std::vector<double>>>();
             mobs_mapptr = std::make_unique<std::map<int, std::vector<double>>>();
@@ -1028,7 +1028,7 @@ int main(int argc, char **argv) {
                         }
                         if (save_to_h5) {
                             // if we want live integration, these will need moving up a section.
-                            std::vector<int> spot_intensities;
+                            std::vector<double> spot_intensities;
                             std::vector<double> spot_covariances;
                             std::vector<double> mobs;
                             std::vector<int> bboxes_xyz;
@@ -1440,7 +1440,7 @@ int main(int argc, char **argv) {
             std::vector<double> flat_coms;
             std::vector<int> ids;
             std::vector<int> bboxes;
-            std::vector<int> spot_intensities;
+            std::vector<double> spot_intensities;
             std::vector<double> flat_covariances;
             std::vector<double> flat_mobs;
             std::vector<int> centers_map_keys;
@@ -1462,7 +1462,7 @@ int main(int argc, char **argv) {
                 for (auto m : mobs_this) {
                     flat_mobs.push_back(m);
                 }
-                std::vector<int> spot_intensities_this =
+                std::vector<double> spot_intensities_this =
                   (*reflection_intensities_mapptr)[imageno];
                 for (auto intensity : spot_intensities_this) {
                     spot_intensities.push_back(intensity);
