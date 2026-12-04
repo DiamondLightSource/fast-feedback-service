@@ -12,12 +12,9 @@ extern "C" {
 
 typedef struct _h5read_handle h5read_handle;
 
-// Define a data type alias so that other users don't have to hardcode
-#ifdef PIXEL_DATA_32BIT
-typedef uint32_t image_t_type;
-#else
+// The pixel type of the whole-image entry points. Wider data is read through
+// the raw-chunk path, where the caller owns the buffer and its type.
 typedef uint16_t image_t_type;
-#endif
 
 typedef enum {
     H5READ_DTYPE_UNKNOWN = 0,
@@ -340,8 +337,6 @@ class H5Read : public Reader {
   protected:
     std::shared_ptr<h5read_handle> _handle;
 };
-
-using pixel_t = H5Read::image_type;
 
 template <typename T>
 bool is_ready_for_read(const std::string &path);

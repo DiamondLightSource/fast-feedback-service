@@ -58,9 +58,3 @@ using scalar_t = double;
 template <typename pixel_t>
 using accumulator_for =
   std::conditional_t<sizeof(pixel_t) <= sizeof(uint16_t), uint32_t, unsigned long long>;
-
-#ifdef PIXEL_DATA_32BIT
-using accumulator_t = accumulator_for<uint32_t>;
-#else
-using accumulator_t = accumulator_for<uint16_t>;
-#endif

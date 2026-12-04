@@ -25,7 +25,6 @@
 
 #include <cstddef>
 
-#include "h5read.h"
 #include "integrator.cuh"
 #include "integrator/background.hpp"
 #include "integrator/background_pool.hpp"
