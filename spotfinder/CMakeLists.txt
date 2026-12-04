@@ -8,7 +8,6 @@ find_package(Boost REQUIRED COMPONENTS graph)
 add_executable(spotfinder
     spotfinder.cc
     spotfinder.cu
-    cbfread.cc
     kernels/masking.cu
     kernels/thresholding.cu
     kernels/erosion.cu

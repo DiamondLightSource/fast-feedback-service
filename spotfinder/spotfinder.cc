@@ -29,7 +29,7 @@
 #include <utility>
 
 #include "banner.hpp"
-#include "cbfread.hpp"
+#include "cbf_image_source.hpp"
 #include "common.hpp"
 #include "connected_components/connected_components.hpp"
 #include "cuda_arg_parser.hpp"
@@ -78,8 +78,8 @@ bool are_close(float a, float b, float tolerance) {
 /**
  * @brief Where a run's images come from.
  *
- * Exactly one member is set. NeXus files and shared memory streams read through a dx2
- * image source; CBF and the generated sample images still read through the old reader.
+ * Exactly one member is set. NeXus files, shared memory streams and CBF read through a
+ * dx2 image source; the generated sample images still read through the old reader.
  */
 struct PixelSource {
     dx2::ImageSource *images = nullptr;
@@ -98,7 +98,7 @@ struct PixelSource {
 /**
  * @brief The metadata of a source that still reads through the old reader.
  *
- * CBF carries its geometry in the reader itself.
+ * Only the generated sample images are left on it.
  */
 ImageMetadata metadata_from_reader(const Reader &reader) {
     ImageMetadata metadata;
@@ -547,13 +547,14 @@ int main(int argc, char **argv) {
     std::unique_ptr<Reader> reader_ptr;
     std::unique_ptr<dx2::H5ImageSource> nexus_ptr;
     std::unique_ptr<ShmImageSource> stream_ptr;
+    std::unique_ptr<CbfImageSource> cbf_ptr;
 
     // Wait for read-readiness
     // Firstly: That the path exists at all
     if (file.ends_with(".cbf")) {
         // Either a single file, or a template for a sequence of files
         auto start_index = parser.get<uint32_t>("start-index");
-        if (CBFRead::is_template(file)) {
+        if (CbfImageSource::is_template(file)) {
             if (!parser.is_used("images")) {
                 fmt::print("Error: CBF template reading must specify --images\n");
                 std::exit(1);
@@ -563,22 +564,22 @@ int main(int argc, char **argv) {
             std::exit(1);
         }
         auto num_images = parser.is_used("images") ? parser.get<uint32_t>("images") : 1;
-        auto first_file = CBFRead::filename_for(file, start_index);
+        auto first_file = CbfImageSource::filename_for(file, start_index);
         if (!std::filesystem::exists(first_file)) {
             wait_for_ready_for_read(
               first_file,
               [](const std::string &s) { return std::filesystem::exists(s); },
               wait_timeout);
         }
-        reader_ptr = std::make_unique<CBFRead>(file, num_images, start_index);
+        cbf_ptr = std::make_unique<CbfImageSource>(file, num_images, start_index);
     } else if (!std::filesystem::exists(file)) {
         wait_for_ready_for_read(
           file,
           [](const std::string &s) { return std::filesystem::exists(s); },
           wait_timeout);
     }
-    if (reader_ptr) {
-        // Already created (CBF)
+    if (cbf_ptr) {
+        // Already created
     } else if (std::filesystem::is_directory(file)) {
         wait_for_ready_for_read(
           file,
@@ -608,6 +609,8 @@ int main(int argc, char **argv) {
     dx2::ImageSource *images = nexus_ptr.get();
     if (stream_ptr) {
         images = stream_ptr.get();
+    } else if (cbf_ptr) {
+        images = cbf_ptr.get();
     }
     const PixelSource source{.images = images, .legacy = reader_ptr.get()};
 
@@ -640,6 +643,7 @@ int main(int argc, char **argv) {
 
     const ImageMetadata metadata = nexus_ptr    ? read_nexus_metadata(*nexus_ptr)
                                    : stream_ptr ? stream_ptr->metadata()
+                                   : cbf_ptr    ? cbf_ptr->metadata()
                                                 : metadata_from_reader(*reader_ptr);
 
     // The pixel type is fixed for the run by what the source reports. The kernels are
@@ -1129,12 +1133,9 @@ int run(const SpotfinderOptions &options,
                             break;
                         }
                         case Reader::ChunkCompression::BYTE_OFFSET_32:
-                            decompress_byte_offset<pixel_t>(
-                              buffer,
-                              {host_image.get(),
-                               static_cast<std::span<pixel_t>::size_type>(width
-                                                                          * height)});
-                            break;
+                            // CBF reads through its own image source
+                            throw std::logic_error(
+                              "No reader on this path stores byte_offset data");
                         }
                     }
 
