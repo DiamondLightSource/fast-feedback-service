@@ -9,8 +9,6 @@
 #include <array>
 #include <atomic>
 #include <barrier>
-#include <boost/graph/adjacency_list.hpp>
-#include <boost/graph/connected_components.hpp>
 #include <cassert>
 #include <chrono>
 #include <cmath>

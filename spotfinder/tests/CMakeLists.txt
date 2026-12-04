@@ -1,5 +1,8 @@
 include(GoogleTest)
 
+# Header-only Boost.Graph is the reference labelling in the parity tests
+find_package(Boost REQUIRED)
+
 add_executable(test_connected_components
     test_connected_components.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/../connected_components/connected_components.cc
