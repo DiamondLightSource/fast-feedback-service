@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <dx2/detector.hpp>
 #include <dx2/scan.hpp>
+#include <span>
 #include <tuple>
 #include <vector>
 
@@ -26,40 +27,42 @@ struct Reflection {
     int num_pixels = 0;
 };
 
+/**
+ * @brief One spot: a view over its strong pixels, which it does not own.
+ *
+ * The pixels live in the SpotList that made the spot, so a Reflection3D is
+ * valid only while that SpotList is.
+ */
 class Reflection3D {
   public:
-    Reflection3D()
-        : x_min_(std::numeric_limits<uint32_t>::max()),
+    /**
+     * @brief Spot over the given pixels, each of which must have its z set.
+     * @param signals The spot's strong pixels
+     */
+    explicit Reflection3D(std::span<const Signal> signals)
+        : signals_(signals),
+          x_min_(std::numeric_limits<uint32_t>::max()),
           x_max_(std::numeric_limits<uint32_t>::min()),
           y_min_(std::numeric_limits<uint32_t>::max()),
           y_max_(std::numeric_limits<uint32_t>::min()),
           z_min_(std::numeric_limits<int>::max()),
           z_max_(std::numeric_limits<int>::min()),
-          num_pixels_(0),
           com_cached_(false),
-          total_intensity_cache_(0) {}
-
-    void add_signal(const Signal &signal) {
-        signals_.push_back(signal);
-
-        // Invalidate cached center of mass
-        com_cached_ = false;
-
-        // Update bounding box
-        if (signal.z.has_value()) {
+          total_intensity_cache_(0) {
+        // Bounding box over all the pixels
+        for (const Signal &signal : signals_) {
+            if (!signal.z.has_value()) {
+                std::string msg = "Signal missing z-index";
+                logger.error(msg);
+                throw std::runtime_error(msg);
+            }
             z_min_ = std::min(z_min_, signal.z.value());
             z_max_ = std::max(z_max_, signal.z.value());
-        } else {
-            std::string msg = "Signal missing z-index";
-            logger.error(msg);
-            throw std::runtime_error(msg);
+            x_min_ = std::min(x_min_, signal.x);
+            x_max_ = std::max(x_max_, signal.x);
+            y_min_ = std::min(y_min_, signal.y);
+            y_max_ = std::max(y_max_, signal.y);
         }
-        x_min_ = std::min(x_min_, signal.x);
-        x_max_ = std::max(x_max_, signal.x);
-        y_min_ = std::min(y_min_, signal.y);
-        y_max_ = std::max(y_max_, signal.y);
-
-        ++num_pixels_;  // Increment the number of pixels in the reflection
     }
 
     /**
@@ -260,15 +263,14 @@ class Reflection3D {
         return z_max_;
     }
     inline int get_num_pixels() const {
-        return num_pixels_;
+        return static_cast<int>(signals_.size());
     }
 
   private:
-    std::vector<Signal> signals_;
+    std::span<const Signal> signals_;
     uint32_t x_min_, x_max_;
     uint32_t y_min_, y_max_;
     int z_min_, z_max_;
-    int num_pixels_;
 
     // com cache for lazy evaluation
     mutable bool com_cached_;
@@ -297,6 +299,25 @@ class Reflection3D {
                              double com_x,
                              double com_y,
                              double com_z) const;
+};
+
+/**
+ * @brief The spots found in one pass and the pixels they cover.
+ *
+ * pixels holds every strong pixel once, grouped by spot, and each spot is a
+ * view over its run. Moving a SpotList keeps the buffer of pixels, so the
+ * spots stay valid; copying is deleted because a copy's spots would still
+ * point into the original.
+ */
+struct SpotList {
+    std::vector<Signal> pixels;
+    std::vector<Reflection3D> spots;
+
+    SpotList() = default;
+    SpotList(SpotList &&) = default;
+    SpotList &operator=(SpotList &&) = default;
+    SpotList(const SpotList &) = delete;
+    SpotList &operator=(const SpotList &) = delete;
 };
 
 /**
@@ -363,21 +384,30 @@ class ConnectedComponents {
    * @brief Finds 3D connected components using a list of ConnectedComponents objects.
    *
    * Stacks the 2D forests of the slices, in order, into one 3D forest and
-   * joins each strong pixel to the same pixel in the next slice.
+   * joins each strong pixel to the same pixel in the next slice. Takes
+   * ownership of the slices and frees each once its pixels are moved into
+   * the returned SpotList.
    *
    * @param slices A list of ConnectedComponents objects, each corresponding to a slice.
    * @param min_spot_size The minimum number of pixels in a connected component.
    * @param max_peak_centroid_separation The maximum distance between peak and centroid.
-   * @return A list of 3D reflections.
+   * @return The 3D spots and their pixels.
    */
-    static std::vector<Reflection3D> find_3d_components(
-      const std::vector<std::unique_ptr<ConnectedComponents>> &slices,
+    static SpotList find_3d_components(
+      std::vector<std::unique_ptr<ConnectedComponents>> slices,
       const uint min_spot_size,
       const float max_peak_centroid_separation);
 
-    std::vector<Reflection3D> find_2d_components(
-      const uint min_spot_size,
-      const float max_peak_centroid_separation);
+    /**
+     * @brief Finds the spots of this image. Consumes the signals: they are moved
+     * into the returned SpotList.
+     *
+     * @param min_spot_size The minimum number of pixels in a connected component.
+     * @param max_peak_centroid_separation The maximum distance between peak and centroid.
+     * @return The spots and their pixels.
+     */
+    SpotList find_2d_components(const uint min_spot_size,
+                                const float max_peak_centroid_separation);
 
   private:
     uint num_strong_pixels;           // Number of strong pixels

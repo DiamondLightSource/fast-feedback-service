@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <numeric>
+#include <span>
 #include <tuple>
 #include <vector>
 
@@ -268,22 +270,61 @@ std::tuple<int, int> filter_reflections(std::vector<Reflection3D> &reflections,
     return std::make_tuple(n_filtered_by_spot_size, n_filtered_by_separation);
 }
 
-std::vector<Reflection3D> ConnectedComponents::find_2d_components(
+/**
+ * @brief Groups labelled pixels into a SpotList by a counting sort on the labels.
+ *
+ * for_each_pixel(emit) must call emit(signal, z) once per element of the
+ * labelled forest, in element order. Pixels keep that order within each
+ * spot, so every per-spot sum runs in the order the pixels were labelled.
+ */
+template <typename F>
+static SpotList group_by_spot(const std::vector<uint32_t> &labels,
+                              uint32_t num_labels,
+                              F for_each_pixel) {
+    // Start of each spot's run of pixels, with the total at the end
+    std::vector<size_t> starts(num_labels + 1, 0);
+    for (uint32_t label : labels) {
+        ++starts[label + 1];
+    }
+    std::partial_sum(starts.begin(), starts.end(), starts.begin());
+
+    // Copy each pixel to the next free place in its spot's run
+    SpotList result;
+    result.pixels.resize(labels.size());
+    std::vector<size_t> next(starts.begin(), starts.end() - 1);
+    size_t element = 0;
+    for_each_pixel([&](const Signal &signal, int z) {
+        Signal &pixel = result.pixels[next[labels[element++]]++];
+        pixel = signal;
+        pixel.z = z;
+    });
+
+    // One spot per run
+    std::span<const Signal> pixels(result.pixels);
+    result.spots.reserve(num_labels);
+    for (uint32_t label = 0; label < num_labels; ++label) {
+        result.spots.emplace_back(
+          pixels.subspan(starts[label], starts[label + 1] - starts[label]));
+    }
+    return result;
+}
+
+SpotList ConnectedComponents::find_2d_components(
   const uint min_spot_size,
   const float max_peak_centroid_separation) {
+    // Group the pixels by spot, then free this image's copy of them
     auto [labels, num_labels] = sets.labels();
-
-    std::vector<Reflection3D> reflections(num_labels);
-    auto z_index = 0;
-    for (size_t i = 0; i < signals.size(); ++i) {
-        signals[i].z = std::make_optional(z_index);
-        reflections[labels[i]].add_signal(signals[i]);
-    }
+    SpotList result = group_by_spot(labels, num_labels, [&](auto emit) {
+        for (const Signal &signal : signals) {
+            emit(signal, 0);
+        }
+    });
+    std::vector<Signal>().swap(signals);
 
     int n_filtered_min_spot_size;
     int n_filtered_max_separation;
     std::tie(n_filtered_min_spot_size, n_filtered_max_separation) =
-      filter_reflections(reflections, min_spot_size, max_peak_centroid_separation);
+      filter_reflections(result.spots, min_spot_size, max_peak_centroid_separation);
     // Note, don't log min_spot_size filtering as an equivalent log is made during
     // the call to generate_boxes
     if (n_filtered_max_separation > 0) {
@@ -291,7 +332,7 @@ std::vector<Reflection3D> ConnectedComponents::find_2d_components(
                                 fmt::styled(n_filtered_max_separation, fmt_cyan),
                                 fmt::styled(max_peak_centroid_separation, fmt_cyan)));
     }
-    return reflections;
+    return result;
 }
 #pragma endregion 2D Connected Components
 
@@ -320,8 +361,8 @@ static void for_each_shared_pixel(const std::vector<Signal> &a,
     }
 }
 
-std::vector<Reflection3D> ConnectedComponents::find_3d_components(
-  const std::vector<std::unique_ptr<ConnectedComponents>> &slices,
+SpotList ConnectedComponents::find_3d_components(
+  std::vector<std::unique_ptr<ConnectedComponents>> slices,
   const uint min_spot_size,
   const float max_peak_centroid_separation) {
     // Allocate the 3D forest once for every strong pixel in the sweep
@@ -349,30 +390,33 @@ std::vector<Reflection3D> ConnectedComponents::find_3d_components(
                               });
     }
 
-    // Label the 3D forest and gather each spot's signals, setting each
-    // signal's z to its slice index
+    // Label the 3D forest, which is then no longer needed
     logger.debug("Labelling 3D connected components");
     auto [labels, num_labels] = sets_3d.labels();
-    std::vector<Reflection3D> reflections_3d(num_labels);
-    for (size_t z = 0; z < slices.size(); ++z) {
-        auto &signals = slices[z]->get_signals();
-        for (size_t i = 0; i < signals.size(); ++i) {
-            signals[i].z = std::make_optional(z);
-            reflections_3d[labels[offsets[z] + i]].add_signal(signals[i]);
+    sets_3d = DisjointSets();
+
+    // Group the pixels by spot with z set to the slice index, freeing each
+    // slice once its pixels are copied
+    SpotList result = group_by_spot(labels, num_labels, [&](auto emit) {
+        for (size_t z = 0; z < slices.size(); ++z) {
+            for (const Signal &signal : slices[z]->get_signals()) {
+                emit(signal, static_cast<int>(z));
+            }
+            slices[z].reset();
         }
-    }
+    });
 
     /*
      * Finally, filter the reflections based on the minimum spot size and
      * maximum peak centroid separation. Then return the filtered reflections.
      */
-    uint initial_spot_count = reflections_3d.size();
+    uint initial_spot_count = result.spots.size();
     logger.info(
       fmt::format("Calculated {} spots", fmt::styled(initial_spot_count, fmt_cyan)));
     int n_filtered_min_spot_size;
     int n_filtered_max_separation;
     std::tie(n_filtered_min_spot_size, n_filtered_max_separation) =
-      filter_reflections(reflections_3d, min_spot_size, max_peak_centroid_separation);
+      filter_reflections(result.spots, min_spot_size, max_peak_centroid_separation);
     if (n_filtered_min_spot_size > 0) {
         logger.info(fmt::format("Filtered {} spots with size < {} pixels",
                                 fmt::styled(n_filtered_min_spot_size, fmt_cyan),
@@ -383,6 +427,6 @@ std::vector<Reflection3D> ConnectedComponents::find_3d_components(
                                 fmt::styled(n_filtered_max_separation, fmt_cyan),
                                 fmt::styled(max_peak_centroid_separation, fmt_cyan)));
     }
-    return reflections_3d;
+    return result;
 }
 #pragma endregion 3D Connected Components
