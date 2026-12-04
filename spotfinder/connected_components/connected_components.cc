@@ -62,8 +62,9 @@ void ConnectedComponents::build_graph(const uint32_t width, const uint32_t heigh
         size_t right_linear_index = linear_index + 1;      // Pixel to the right
         size_t below_linear_index = linear_index + width;  // Pixel below
 
-        // Check and connect to the pixel on the right
-        if (signals.find(right_linear_index) != signals.end()) {
+        // Check and connect to the pixel on the right, which only exists
+        // before the end of the row
+        if (signal.x + 1 < width && signals.find(right_linear_index) != signals.end()) {
             boost::add_edge(index_to_vertex[linear_index],
                             index_to_vertex[right_linear_index],
                             graph);

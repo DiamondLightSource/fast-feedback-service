@@ -1,6 +1,10 @@
 /**
  * @file test_connected_components.cc
- * @brief Unit tests for Reflection3D peak selection (connected_components).
+ * @brief Unit tests for 2D spot labelling and Reflection3D peak selection
+ * (connected_components).
+ *
+ * Tests that 2D labelling joins pixels only to neighbours on the
+ * detector, not to neighbours in raster order.
  *
  * Tests tie-breaking in peak_centroid_distance(): when several pixels
  * share the maximum intensity, the peak is the pixel nearest the
@@ -77,4 +81,30 @@ TEST(ReflectionPeakSelection, TieResolvedByCentroid) {
 
     // The near-centroid pixel is selected, not the (0, 0) corner.
     EXPECT_FLOAT_EQ(reflection.peak_centroid_distance(), near_distance);
+}
+
+// One strong pixel at the end of row 0 and one at the start of row 1.
+// They are adjacent in raster order but not on the detector, so they
+// are two spots. Joining by linear index + 1 without a bound on x
+// would merge them into one spot spanning the whole image width.
+TEST(ConnectedComponents2D, RowEndDoesNotJoinNextRowStart) {
+    constexpr uint32_t width = 4;
+    constexpr uint32_t height = 3;
+    // clang-format off
+    const uint8_t mask[width * height] = {
+        0, 0, 0, 1,
+        1, 0, 0, 0,
+        0, 0, 0, 0,
+    };
+    // clang-format on
+    std::vector<pixel_t> image(width * height, 1);
+
+    ConnectedComponents components(mask, image.data(), width, height, 0);
+    const auto &boxes = components.get_boxes();
+
+    ASSERT_EQ(boxes.size(), 2u) << "row-end and row-start pixels were joined";
+    EXPECT_EQ(boxes[0].l, 3u) << "first spot should be the row 0 pixel";
+    EXPECT_EQ(boxes[0].t, 0u) << "first spot should be the row 0 pixel";
+    EXPECT_EQ(boxes[1].l, 0u) << "second spot should be the row 1 pixel";
+    EXPECT_EQ(boxes[1].t, 1u) << "second spot should be the row 1 pixel";
 }
