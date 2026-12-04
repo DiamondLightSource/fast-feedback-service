@@ -14,12 +14,11 @@
 
 #include "cuda_common.hpp"
 #include "ffs_logger.hpp"
-#include "h5read.h"
 
 struct Signal {
     uint32_t x, y;         // Coordinates of the pixel
     std::optional<int> z;  // Optional z-index used in 3DCC
-    pixel_t intensity;     // Pixel intensity
+    uint32_t intensity;    // Pixel intensity, held at the widest pixel type
     size_t linear_index;   // Linear index of the pixel
 };
 
@@ -332,11 +331,35 @@ std::tuple<int, int> filter_reflections(std::vector<Reflection3D> &reflections,
  */
 class ConnectedComponents {
   public:
+    /**
+     * @tparam pixel_t The image's pixel type. Each strong pixel's count is
+     *                 copied into a Signal, so the type must convert to
+     *                 uint32_t without narrowing.
+     */
+    template <typename pixel_t>
     ConnectedComponents(const uint8_t *result_image,
                         const pixel_t *original_image,
                         const uint32_t width,
                         const uint32_t height,
-                        const uint min_spot_size);
+                        const uint min_spot_size)
+        : num_strong_pixels(0), num_strong_pixels_filtered(0) {
+        // Construct signals
+        size_t k = 0;  // Linear index for the image
+        for (uint32_t y = 0; y < height; ++y) {
+            for (uint32_t x = 0; x < width; ++x, ++k) {
+                if (result_image[k]) {  // Store only non-zero (signal) pixels
+                    signals[k] = {x, y, std::nullopt, original_image[k], k};
+                    ++num_strong_pixels;
+                }
+            }
+        }
+
+        // Build graph
+        build_graph(width, height);
+
+        // Generate bounding boxes
+        generate_boxes(width, height, min_spot_size);
+    }
 
     uint get_num_strong_pixels() const {
         return num_strong_pixels;

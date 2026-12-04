@@ -11,33 +11,8 @@
 #include "common.hpp"
 #include "cuda_common.hpp"
 #include "ffs_logger.hpp"
-#include "h5read.h"
 
 #pragma region Connected Components
-ConnectedComponents::ConnectedComponents(const uint8_t *result_image,
-                                         const pixel_t *original_image,
-                                         const uint32_t width,
-                                         const uint32_t height,
-                                         const uint min_spot_size)
-    : num_strong_pixels(0), num_strong_pixels_filtered(0) {
-    // Construct signals
-    size_t k = 0;  // Linear index for the image
-    for (uint32_t y = 0; y < height; ++y) {
-        for (uint32_t x = 0; x < width; ++x, ++k) {
-            if (result_image[k]) {  // Store only non-zero (signal) pixels
-                signals[k] = {x, y, std::nullopt, original_image[k], k};
-                ++num_strong_pixels;
-            }
-        }
-    }
-
-    // Build graph
-    build_graph(width, height);
-
-    // Generate bounding boxes
-    generate_boxes(width, height, min_spot_size);
-}
-
 /**
  * Build a graph from the pixel coordinates
  * 
