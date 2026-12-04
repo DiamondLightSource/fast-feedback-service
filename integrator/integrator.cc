@@ -28,9 +28,9 @@
 #include <dx2/h5/h5read.hpp>
 #include <dx2/image/h5_image_source.hpp>
 #include <dx2/reflection.hpp>
-#include <experimental/mdspan>
 #include <gemmi/unitcell.hpp>
 #include <iostream>
+#include <mdspan/mdspan.hpp>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <stop_token>
@@ -158,8 +158,7 @@ static std::string format_shoebox_pass_histogram(
 using namespace std::chrono_literals;
 
 // Define a 2D mdspan type alias for convenience
-using mdspan_2d =
-  std::experimental::mdspan<scalar_t, std::experimental::dextents<size_t, 2>>;
+using mdspan_2d = Kokkos::mdspan<scalar_t, Kokkos::dextents<size_t, 2>>;
 
 // Conversion helpers for Eigen to CUDA vector types
 /**

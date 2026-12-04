@@ -17,11 +17,11 @@
 #include <dx2/h5/h5read.hpp>
 #include <dx2/image/h5_image_source.hpp>
 #include <dx2/reflection.hpp>
-#include <experimental/mdspan>
 #include <filesystem>
 #include <fstream>
 #include <gemmi/unitcell.hpp>
 #include <iostream>
+#include <mdspan/mdspan.hpp>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>

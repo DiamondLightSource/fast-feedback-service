@@ -5,7 +5,7 @@
 #include <dx2/detector.hpp>
 #include <dx2/goniometer.hpp>
 #include <dx2/scan.hpp>
-#include <experimental/mdspan>
+#include <mdspan/mdspan.hpp>
 #include <tuple>
 
 using Eigen::Matrix3d;
@@ -14,8 +14,7 @@ using Eigen::Vector3d;
 constexpr double DEG2RAD = M_PI / 180.0;
 
 template <typename T>
-using mdspan_type =
-  std::experimental::mdspan<T, std::experimental::dextents<size_t, 2>>;
+using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 
 struct xyz_to_rlp_results {
     std::vector<double> rlp_data;

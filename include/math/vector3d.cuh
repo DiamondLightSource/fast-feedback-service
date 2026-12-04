@@ -52,7 +52,7 @@
 
 #include <cmath>
 #include <cstdio>
-#include <experimental/mdspan>
+#include <mdspan/mdspan.hpp>
 
 #include "math/device_precision.cuh"
 
@@ -69,10 +69,8 @@ using Vector3D = double3;
 #endif
 
 // Convenience aliases for mdspan types
-using vector3d_span =
-  std::experimental::mdspan<scalar_t, std::experimental::extents<size_t, 3>>;
-using const_vector3d_span =
-  std::experimental::mdspan<const scalar_t, std::experimental::extents<size_t, 3>>;
+using vector3d_span = Kokkos::mdspan<scalar_t, Kokkos::extents<size_t, 3>>;
+using const_vector3d_span = Kokkos::mdspan<const scalar_t, Kokkos::extents<size_t, 3>>;
 
 // Convenience function to create Vector3D
 /**

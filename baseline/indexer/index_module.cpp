@@ -10,7 +10,7 @@
 #include <dx2/detector.hpp>
 #include <dx2/detector_attenuations.hpp>
 #include <dx2/reflection.hpp>
-#include <experimental/mdspan>
+#include <mdspan/mdspan.hpp>
 #include <optional>
 #include <tuple>
 
