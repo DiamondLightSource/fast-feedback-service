@@ -3,7 +3,7 @@ include(GoogleTest)
 add_executable(test_extent test_extent.cc ${CMAKE_SOURCE_DIR}/src/integrator/extent.cc)
 target_link_libraries(test_extent PRIVATE
     ffs_common
-    dx2
+    dx2::dx2
     GTest::gtest_main
     Eigen3::Eigen
     spdlog::spdlog

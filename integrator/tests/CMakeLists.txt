@@ -7,7 +7,7 @@ target_include_directories(test_background_pool PRIVATE
 )
 target_link_libraries(test_background_pool PRIVATE
     ffs_common
-    dx2
+    dx2::dx2
     GTest::gtest_main
     Eigen3::Eigen
     spdlog::spdlog
@@ -24,7 +24,7 @@ target_include_directories(test_kabsch PRIVATE
 )
 target_link_libraries(test_kabsch PRIVATE
     ffs_common
-    dx2
+    dx2::dx2
     ffs_image
     GTest::gtest_main
     Eigen3::Eigen

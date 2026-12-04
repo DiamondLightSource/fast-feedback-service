@@ -15,7 +15,7 @@ target_include_directories(predictor PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(predictor
     PUBLIC
     fmt::fmt
-    dx2
+    dx2::dx2
     nlohmann_json::nlohmann_json
     spdlog::spdlog
     ffs_common
@@ -30,7 +30,7 @@ target_link_libraries(baseline_predictor
     PRIVATE
     predictor
     fmt::fmt
-    dx2
+    dx2::dx2
     argparse
     nlohmann_json::nlohmann_json
     spdlog::spdlog

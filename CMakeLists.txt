@@ -267,7 +267,7 @@ add_library(ffs_image STATIC
     src/ffs/shm_image_source.cc
 )
 target_link_libraries(ffs_image
-    PUBLIC ffs_common dx2
+    PUBLIC ffs_common dx2::dx2
     PRIVATE nlohmann_json::nlohmann_json
 )
 

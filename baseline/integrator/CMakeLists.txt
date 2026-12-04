@@ -17,7 +17,7 @@ target_link_libraries(baseline_integrator
     PRIVATE
     predictor
     fmt::fmt
-    dx2
+    dx2::dx2
     ffs_image
     Eigen3::Eigen
     argparse

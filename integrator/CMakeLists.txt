@@ -30,7 +30,7 @@ target_link_libraries(integrator
     lodepng
     nlohmann_json::nlohmann_json
     spdlog::spdlog
-    dx2
+    dx2::dx2
     Eigen3::Eigen
     ffs_version
     ffs_common
@@ -71,7 +71,7 @@ target_link_libraries(ssx_integrate
     lodepng
     nlohmann_json::nlohmann_json
     spdlog::spdlog
-    dx2
+    dx2::dx2
     Eigen3::Eigen
     ffs_version
     ffs_common
