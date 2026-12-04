@@ -453,21 +453,7 @@ std::vector<Reflection3D> ConnectedComponents::find_3d_components(
     // Perform connected components analysis on the 3D graph 📈
     uint num_labels = boost::connected_components(graph_3d, labels.data());
 
-    /*
-     * Group the 3D connected components by their labels and compute the bounding boxes
-     * and weighted centers of mass for each component. We do this by creating a map
-     * of labels to vectors of global vertex IDs, and then iterating over each map
-     * entry to compute the bounding box and center of mass.
-     */
     logger.debug("Grouping 3D connected components");
-
-    // Map of labels -> list of global vertices for each label
-    std::unordered_map<int, std::vector<size_t>> label_to_vertices;
-    for (size_t i = 0; i < labels.size(); ++i) {
-        // Add the vertex to the label's list
-        label_to_vertices[labels[i]].push_back(i);
-    }
-
     std::vector<Reflection3D> reflections_3d(num_labels);  // List of 3D reflections
 
     /*
