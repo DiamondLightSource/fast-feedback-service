@@ -260,6 +260,12 @@ target_link_libraries(ffs_common PUBLIC
     fmt::fmt
 )
 
+# Reading images and their metadata through dx2, shared by the GPU programs
+add_library(ffs_image STATIC
+    src/ffs/image_metadata.cc
+)
+target_link_libraries(ffs_image PUBLIC ffs_common dx2)
+
 # Argument parsing and the startup banner, shared by the programs only
 add_library(ffs_cli STATIC
     src/ffs/arg_parser.cc
