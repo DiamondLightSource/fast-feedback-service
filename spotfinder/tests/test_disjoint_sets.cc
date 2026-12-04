@@ -135,6 +135,34 @@ TEST(DisjointSets, AddedElementsStartAlone) {
       << "added elements should join like constructed ones";
 }
 
+// Two forests appended end to end keep their own sets, with the second
+// forest's elements shifted past the first, and can then be joined
+// across the boundary. The 3D pass stacks image forests this way.
+TEST(DisjointSets, AppendedForestKeepsItsSets) {
+    DisjointSets first(3);
+    first.join(1, 0);
+    DisjointSets second(3);
+    second.join(2, 1);
+
+    DisjointSets stacked;
+    stacked.append(first);
+    stacked.append(second);
+    auto [labels, num_labels] = stacked.labels();
+
+    EXPECT_EQ(stacked.size(), 6u) << "stacked forest should hold both";
+    EXPECT_EQ(num_labels, 4u) << "expected {0, 1}, {2}, {3}, {4, 5}";
+    EXPECT_EQ(labels, (std::vector<uint32_t>{0, 0, 1, 2, 3, 3}))
+      << "appended sets should keep their shape, shifted by 3";
+
+    // Join element 2 of the first forest to element 1 of the second
+    stacked.join(4, 2);
+    auto [joined, num_joined] = stacked.labels();
+
+    EXPECT_EQ(num_joined, 3u) << "expected {0, 1}, {2, 4, 5}, {3}";
+    EXPECT_EQ(joined, (std::vector<uint32_t>{0, 0, 1, 2, 1, 1}))
+      << "a join across the boundary should merge into the lower set";
+}
+
 // An empty forest labels nothing. An image with no strong pixels
 // produces one.
 TEST(DisjointSets, EmptyForestHasNoLabels) {

@@ -4,7 +4,9 @@
  * (connected_components).
  *
  * Tests that 2D labelling joins pixels only to neighbours on the
- * detector, not to neighbours in raster order.
+ * detector, not to neighbours in raster order, and that 3D labelling
+ * gives the same spots, in the same order, as boost::connected_components
+ * over the same pixels.
  *
  * Tests tie-breaking in peak_centroid_distance(): when several pixels
  * share the maximum intensity, the peak is the pixel nearest the
@@ -15,8 +17,13 @@
 
 #include <gtest/gtest.h>
 
+#include <boost/graph/adjacency_list.hpp>
+#include <boost/graph/connected_components.hpp>
 #include <cmath>
+#include <memory>
 #include <optional>
+#include <random>
+#include <vector>
 
 #include "connected_components.hpp"
 
@@ -108,3 +115,101 @@ TEST(ConnectedComponents2D, RowEndDoesNotJoinNextRowStart) {
     EXPECT_EQ(boxes[1].l, 0u) << "second spot should be the row 1 pixel";
     EXPECT_EQ(boxes[1].t, 1u) << "second spot should be the row 1 pixel";
 }
+
+// Random stacks of images labelled in 3D -> the same spots, in the same
+// order, as boost::connected_components over every strong pixel joined
+// to its right, lower and next-slice neighbours. Spot order is the
+// output order, so each spot's size, bounding box and total intensity
+// are compared position by position. Fill fractions cover isolated
+// pixels, small spots, and spots long enough to span several slices.
+class ConnectedComponents3DBoostParity : public ::testing::TestWithParam<double> {};
+
+TEST_P(ConnectedComponents3DBoostParity, SpotsMatchBoost) {
+    constexpr uint32_t width = 23;
+    constexpr uint32_t height = 17;
+    constexpr uint32_t depth = 6;
+    constexpr size_t frame = width * height;
+
+    // Random mask and intensities for the whole stack, z-major
+    std::mt19937 rng(20261204);
+    std::bernoulli_distribution strong(GetParam());
+    std::uniform_int_distribution<int> value(1, 100);
+    std::vector<uint8_t> mask(frame * depth);
+    std::vector<pixel_t> image(frame * depth);
+    for (size_t k = 0; k < mask.size(); ++k) {
+        mask[k] = strong(rng);
+        image[k] = value(rng);
+    }
+
+    // Reference spots from boost, with vertices in z-major raster order
+    std::vector<int64_t> vertex(mask.size(), -1);
+    int64_t n = 0;
+    for (size_t k = 0; k < mask.size(); ++k) {
+        if (mask[k]) vertex[k] = n++;
+    }
+    boost::adjacency_list<boost::vecS, boost::vecS, boost::undirectedS> graph(n);
+    for (size_t k = 0; k < mask.size(); ++k) {
+        if (!mask[k]) continue;
+        uint32_t x = k % width;
+        uint32_t y = (k % frame) / width;
+        uint32_t z = k / frame;
+        if (x + 1 < width && mask[k + 1])
+            boost::add_edge(vertex[k], vertex[k + 1], graph);
+        if (y + 1 < height && mask[k + width])
+            boost::add_edge(vertex[k], vertex[k + width], graph);
+        if (z + 1 < depth && mask[k + frame])
+            boost::add_edge(vertex[k], vertex[k + frame], graph);
+    }
+    std::vector<int> labels(n);
+    int num_spots = boost::connected_components(graph, labels.data());
+
+    struct Spot {
+        int num_pixels = 0, intensity = 0;
+        uint32_t x_min = width, x_max = 0, y_min = height, y_max = 0;
+        int z_min = depth, z_max = -1;
+    };
+    std::vector<Spot> expected(num_spots);
+    for (size_t k = 0; k < mask.size(); ++k) {
+        if (!mask[k]) continue;
+        Spot &spot = expected[labels[vertex[k]]];
+        uint32_t x = k % width;
+        uint32_t y = (k % frame) / width;
+        int z = k / frame;
+        ++spot.num_pixels;
+        spot.intensity += image[k];
+        spot.x_min = std::min(spot.x_min, x);
+        spot.x_max = std::max(spot.x_max, x);
+        spot.y_min = std::min(spot.y_min, y);
+        spot.y_max = std::max(spot.y_max, y);
+        spot.z_min = std::min(spot.z_min, z);
+        spot.z_max = std::max(spot.z_max, z);
+    }
+
+    // Spots from the spotfinder: one 2D slice per image, then the 3D pass
+    std::vector<std::unique_ptr<ConnectedComponents>> slices;
+    for (uint32_t z = 0; z < depth; ++z) {
+        slices.push_back(std::make_unique<ConnectedComponents>(
+          mask.data() + z * frame, image.data() + z * frame, width, height, 0));
+    }
+    auto spots = ConnectedComponents::find_3d_components(slices, width, height, 0, 0);
+
+    ASSERT_EQ(spots.size(), expected.size()) << "number of spots differs from boost";
+    for (size_t i = 0; i < spots.size(); ++i) {
+        const auto &spot = spots[i];
+        const auto &want = expected[i];
+        ASSERT_EQ(spot.get_num_pixels(), want.num_pixels)
+          << "pixel count of spot " << i << " differs from boost";
+        ASSERT_EQ(spot.total_intensity(), want.intensity)
+          << "total intensity of spot " << i << " differs from boost";
+        ASSERT_EQ(spot.get_x_min(), want.x_min) << "x_min of spot " << i << " differs";
+        ASSERT_EQ(spot.get_x_max(), want.x_max) << "x_max of spot " << i << " differs";
+        ASSERT_EQ(spot.get_y_min(), want.y_min) << "y_min of spot " << i << " differs";
+        ASSERT_EQ(spot.get_y_max(), want.y_max) << "y_max of spot " << i << " differs";
+        ASSERT_EQ(spot.get_z_min(), want.z_min) << "z_min of spot " << i << " differs";
+        ASSERT_EQ(spot.get_z_max(), want.z_max) << "z_max of spot " << i << " differs";
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(FillFractions,
+                         ConnectedComponents3DBoostParity,
+                         ::testing::Values(0.05, 0.3, 0.6));

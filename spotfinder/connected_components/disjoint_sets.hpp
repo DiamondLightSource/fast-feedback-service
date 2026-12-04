@@ -56,6 +56,30 @@ class DisjointSets {
     }
 
     /**
+     * @brief Allocate room for n elements in total.
+     * @param n The number of elements to allocate for
+     */
+    void reserve(size_t n) {
+        parent_.reserve(checked_size(n));
+    }
+
+    /**
+     * @brief Add the elements and sets of another forest after these.
+     *
+     * Element i of other becomes element size() + i. Shifting every
+     * parent by the same offset keeps each parent before its element.
+     *
+     * @param other The forest to add
+     */
+    void append(const DisjointSets &other) {
+        size_t offset = parent_.size();
+        checked_size(offset + other.parent_.size());
+        for (uint32_t parent : other.parent_) {
+            parent_.push_back(static_cast<uint32_t>(parent + offset));
+        }
+    }
+
+    /**
      * @brief Join the sets containing a and b, keeping the lower root.
      * @param a Index of an element
      * @param b Index of an element

@@ -11,7 +11,7 @@ target_link_libraries(test_connected_components PRIVATE
     ffs_common
     dx2
     h5read
-    Boost::graph
+    Boost::headers
     GTest::gtest_main
     Eigen3::Eigen
     spdlog::spdlog

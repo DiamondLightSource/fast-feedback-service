@@ -3,16 +3,14 @@
 
 #include <builtin_types.h>
 
-#include <boost/graph/adjacency_list.hpp>
-#include <boost/graph/connected_components.hpp>
 #include <cstdint>
 #include <dx2/detector.hpp>
 #include <dx2/scan.hpp>
-#include <map>
 #include <tuple>
 #include <vector>
 
 #include "cuda_common.hpp"
+#include "disjoint_sets.hpp"
 #include "ffs_logger.hpp"
 #include "h5read.h"
 
@@ -316,8 +314,8 @@ std::tuple<int, int> filter_reflections(std::vector<Reflection3D> &reflections,
  * @brief Class to find connected components in a 2D image
  * 
  * The `ConnectedComponents` class identifies connected components (clusters) in a
- * binary 2D image. It stores signal pixels and their corresponding graph structure
- * to determine connected regions.
+ * binary 2D image. It stores the signal pixels in raster order and a disjoint-set
+ * forest over them, where element i of the forest is signal i.
  * 
  * @param result_image the result image
  * @param original_image the original image
@@ -346,38 +344,26 @@ class ConnectedComponents {
         return num_strong_pixels_filtered;
     }
 
-    /*
-     * By returning const references, we prevent the caller from 
-     * modifying the internal maps, but allow them to read the data
-     * without a costly copy.
-    */
+    // References avoid copying the per-image data. Signals are writable so
+    // the 3D pass can set their z.
 
     const std::vector<Reflection> &get_boxes() const {
         return boxes;
     }
 
-    std::map<size_t, Signal> &get_signals() {
+    std::vector<Signal> &get_signals() {
         return signals;
     }
 
-    const auto &get_graph() const {
-        return graph;
-    }
-
-    const auto &get_index_to_vertex() const {
-        return index_to_vertex;
-    }
-
-    const auto &get_vertex_to_index() const {
-        return vertex_to_index;
+    const DisjointSets &get_sets() const {
+        return sets;
     }
 
     /**
    * @brief Finds 3D connected components using a list of ConnectedComponents objects.
    *
-   * This function combines the precomputed 2D graphs and signals stored in
-   * ConnectedComponents objects into a single 3D graph. It adds inter-slice
-   * (z-axis) connectivity and computes connected components across slices.
+   * Stacks the 2D forests of the slices, in order, into one 3D forest and
+   * joins each strong pixel to the same pixel in the next slice.
    *
    * @param slices A list of ConnectedComponents objects, each corresponding to a slice.
    * @param width The width of the image.
@@ -401,29 +387,12 @@ class ConnectedComponents {
     uint num_strong_pixels;           // Number of strong pixels
     uint num_strong_pixels_filtered;  // Number of strong pixels after filtering
     std::vector<Reflection> boxes;    // Bounding boxes
-    // Maps pixel linear index -> Signal (used to store signal pixels)
-    std::map<size_t, Signal> signals;
-    // Maps graph linear index -> vertex ID
-    std::map<size_t, size_t> index_to_vertex;
-    // Maps graph vertex ID -> linear index
-    std::map<size_t, size_t> vertex_to_index;
-    // 2D graph representing the connected components
-    boost::adjacency_list<boost::vecS, boost::vecS, boost::undirectedS> graph;
+    std::vector<Signal> signals;      // Strong pixels in raster order
+    DisjointSets sets;                // 2D connectivity; element i is signals[i]
 
     /**
-     * @brief Builds a graph where vertices represent signal pixels and edges represent 
-     * connectivity between neighboring pixels.
-     * 
-     * This function uses the `signals` map to find neighboring pixels efficiently.
-     * The `index_to_vertex` is used to map linear indices (from `signals`) to graph vertex IDs.
-     */
-    void build_graph(const uint32_t width, const uint32_t height);
-
-    /**
-     * @brief Generates bounding boxes for connected components using the graph labels.
-     * 
-     * The `labels` vector maps each graph vertex to its connected component ID.
-     * The `index_to_vertex` map is used to map linear indices to graph vertex IDs.
+     * @brief Generates bounding boxes for connected components using the labels
+     * of the 2D forest.
      */
     void generate_boxes(const uint32_t width,
                         const uint32_t height,
