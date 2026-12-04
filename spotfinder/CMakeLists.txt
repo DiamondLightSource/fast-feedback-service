@@ -1,7 +1,6 @@
 project(spotfinder CXX CUDA)
 
 find_package(LZ4 REQUIRED)
-find_package(Bitshuffle REQUIRED)
 find_package(CUDAToolkit REQUIRED)
 find_package(Boost REQUIRED COMPONENTS graph)
 

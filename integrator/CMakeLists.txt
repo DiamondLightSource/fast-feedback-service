@@ -2,7 +2,6 @@ project(integrator CXX CUDA)
 
 find_package(CUDAToolkit REQUIRED)
 find_package(LZ4 REQUIRED)
-find_package(Bitshuffle REQUIRED)
 
 add_executable(integrator
     integrator.cc
@@ -52,8 +51,6 @@ add_executable(ssx_integrate
     ellipsoid.cu
     background.cu
     ${CMAKE_SOURCE_DIR}/src/integrator/extent.cc
-    ../spotfinder/shmread.cc
-    ../spotfinder/cbfread.cc
 )
 
 target_include_directories(ssx_integrate
@@ -67,11 +64,9 @@ target_link_libraries(ssx_integrate
     predictor
     ssx_integrator
     fmt::fmt
-    h5read
     argparse
     standalone
     LZ4::LZ4
-    Bitshuffle::bitshuffle
     CUDA::cudart
     lodepng
     nlohmann_json::nlohmann_json
@@ -80,6 +75,7 @@ target_link_libraries(ssx_integrate
     Eigen3::Eigen
     ffs_version
     ffs_common
+    ffs_image
     ffs_cli
     cuda_parser
 )
