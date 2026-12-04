@@ -1,8 +1,8 @@
 #include "ssx_integrate.hpp"
 
 #include <cmath>
-#include <experimental/mdspan>
 #include <math/math_utils.cuh>
+#include <mdspan/mdspan.hpp>
 #include <vector>
 
 #include "ffs_logger.hpp"
@@ -16,8 +16,7 @@
 using Matrix3d = Eigen::Matrix3d;
 using Vector2d = Eigen::Vector2d;
 template <typename T>
-using mdspan_type =
-  std::experimental::mdspan<T, std::experimental::dextents<size_t, 2>>;
+using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 /*
 The input vectors are typically short (<100 values),
 as they are the data for successfully indexed spots.
