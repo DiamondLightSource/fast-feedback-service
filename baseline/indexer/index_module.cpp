@@ -268,7 +268,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     MonochromaticBeam beam = MonochromaticBeam(s0);
 
-    //refine_ssx_crystal(crystals[max_index], filtered_refls, beam, panel);
+    refine_ssx_crystal(crystals[max_index], filtered_refls, beam, panel);
 
     Matrix3d A2 = crystals[max_index].get_A_matrix();
     if (!A2.allFinite()) {
@@ -293,7 +293,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
 
     // Then redo sauter poon.
-    std::vector<bool> sel_for_indexed2;
+    /*std::vector<bool> sel_for_indexed2;
     switch (outlier_algorithm) {
     case OutlierAlgorithm::SauterPoon:
         sel_for_indexed2 = sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px2);
@@ -302,7 +302,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
         sel_for_indexed2 =
           max_separation_outlier_rejection(xyzobs_px_indexed, xyzcal_px2);
         break;
-    }
+    }*/
 
     
 
@@ -312,7 +312,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
     int n = 0;
 
     for (std::size_t i = 0; i < best_n_indexed; i++) {
-        if (!sel_for_indexed2[i]) {
+        if (!sel_for_indexed[i]) {
             continue;
         }
         double dx = xyzobs_px_indexed(i, 0) - xyzcal_px2(i, 0);
@@ -340,7 +340,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
     // determine the boolean selection for the input data.
     std::vector<bool> boolean_selection(xyzobs_px_data.size() / 3, false);
     for (std::size_t i = 0; i < selection.size(); i++) {
-        if (sel_for_indexed2[i]) {  // i.e. if indexed, and meets the delta_r filter
+        if (sel_for_indexed[i]) {  // i.e. if indexed, and meets the filter
             boolean_selection[selection[i]] = true;
         }
     }
@@ -348,7 +348,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
     // select on the reflection table.
     refls2.add_column(
       "xyzobs.px.value", xyzobs_px_indexed.extent(0), 3, xyzobs_px_indexed_data);
-    ReflectionTable filtered = refls2.select(sel_for_indexed2);
+    ReflectionTable filtered = refls2.select(sel_for_indexed);
 
     // Get the data arrays to return.
     delpsi_ = filtered.column<double>("delpsical.rad");
