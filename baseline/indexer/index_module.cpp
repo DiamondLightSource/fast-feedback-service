@@ -245,8 +245,9 @@ std::optional<IndexingResult> index_from_ssx_cells(
     }
 
     ReflectionTable filtered_refls = refls.select(sel_for_indexed);
-
     MonochromaticBeam beam = MonochromaticBeam(s0);
+
+    // Refine the crystal orientation and cell parameters (in space group P1)
     Vector3d rmsd = refine_ssx_indexing_candidate(crystals[max_index], beam, panel, filtered_refls);
     logger.info("rmsds(X,Y,Psi) {:.5f} {:.5f} {:.5f} on {} reflections", rmsd[0], rmsd[1], rmsd[2], filtered_refls.size());
 
