@@ -130,21 +130,6 @@ std::vector<bool> sauter_poon_outlier_rejection(
     return sel_for_indexed;
 }
 
-void refine_ssx_crystal(Crystal &crystal,
-                    ReflectionTable &obs,
-                    MonochromaticBeam &beam,
-                    Panel &panel){
-    auto t4 = std::chrono::system_clock::now();
-    // obs needs  xyzobs.mm.value, xyzcal.mm"
-    Vector3d rmsd = refine_ssx_indexing_candidate(crystal, beam, panel, obs);
-    std::chrono::duration<double> elapsed_time_refine =
-      std::chrono::system_clock::now() - t4;
-    //auto flags_ = obs.column<uint64_t>("flags");
-    int n_refl = obs.size();
-    //logger.debug("Time for refinement: {:.5f}s", elapsed_time_refine.count());
-    logger.info("rmsds(X,Y,Psi) {:.5f} {:.5f} {:.5f} on {} reflections", rmsd[0], rmsd[1], rmsd[2], n_refl);  
-}
-
 std::optional<IndexingResult> index_from_ssx_cells(
   const std::vector<double> &crystal_vectors,
   std::vector<double> rlp_data,
@@ -262,17 +247,13 @@ std::optional<IndexingResult> index_from_ssx_cells(
     ReflectionTable filtered_refls = refls.select(sel_for_indexed);
 
     MonochromaticBeam beam = MonochromaticBeam(s0);
-    refine_ssx_crystal(crystals[max_index], filtered_refls, beam, panel);
+    Vector3d rmsd = refine_ssx_indexing_candidate(crystals[max_index], beam, panel, filtered_refls);
+    logger.info("rmsds(X,Y,Psi) {:.5f} {:.5f} {:.5f} on {} reflections", rmsd[0], rmsd[1], rmsd[2], filtered_refls.size());
 
     Matrix3d A2 = crystals[max_index].get_A_matrix();
     if (!A2.allFinite()) {
         return std::nullopt;
     }
-
-    // Constrain cell after outlier rejection
-
-    //Crystal xtal = Crystal(A2, *gemmi::find_spacegroup_by_name("P1"));
-    //xtal.apply_lattice_constraints();
 
     // Now predict (generates xyzcal.px and delpsi).
     ReflectionTable refls2;
@@ -348,10 +329,10 @@ std::optional<IndexingResult> index_from_ssx_cells(
       xyzobs_px_filtered.data_handle() + xyzobs_px_filtered.size());
     std::vector<double> delpsi_vec(delpsi.data_handle(),
                                    delpsi.data_handle() + delpsi.size());
-    gemmi::UnitCell bc = crystals[max_index].get_unit_cell();
-    std::vector<double> best_constrained_cell = {bc.a, bc.b, bc.c, bc.alpha, bc.beta, bc.gamma};
+    gemmi::UnitCell best_cell = crystals[max_index].get_unit_cell();
+    std::vector<double> best_cell_values = {best_cell.a, best_cell.b, best_cell.c, best_cell.alpha, best_cell.beta, best_cell.gamma};
   
-    return IndexingResult{best_constrained_cell,
+    return IndexingResult{best_cell_values,
                           crystals[max_index].get_A_matrix(),
                           std::move(miller_index_vec),
                           std::move(xyzobs_px_vec),
