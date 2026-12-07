@@ -21,36 +21,14 @@ import tabulate
 from pydantic import BaseModel, NonNegativeInt
 
 import ffs.index
+from ffs._common import setup_rich_logging
 
 # Root attributes DIALS (>= 3.31) requires before it will read a reflection
 # file; the same values dx2 writes (dials/util/table_as_hdf5_file.py).
 DIALS_FILE_TYPE = "dials_processed_data"
 DIALS_FILE_VERSION = 1
 
-logger = logging.getLogger("ssx_index")
-
-
-def setup_logger(filename: str | None = None, level: str | None = None) -> None:
-    # Convert string to logging constant
-    loglevel = getattr(logging, (level or "INFO").upper(), logging.INFO)
-    logger.setLevel(loglevel)
-
-    formatter = logging.Formatter(
-        "[%(asctime)s] [PID:%(process)d] "
-        "[%(levelname)s] [%(filename)s:%(lineno)d] %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
-
-    console = logging.StreamHandler(sys.stdout)
-    console.setLevel(loglevel)
-    console.setFormatter(formatter)
-    logger.addHandler(console)
-
-    if filename:
-        fh = logging.FileHandler(filename, mode="w", encoding="utf-8")
-        fh.setFormatter(formatter)
-        fh.setLevel(loglevel)
-        logger.addHandler(fh)
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -371,8 +349,7 @@ def run(args=None):
     )
 
     parsed = parser.parse_args(args)
-
-    setup_logger("ffs.ssx_index.log", level=os.getenv("LOG_LEVEL"))
+    setup_rich_logging(filename="ffs.ssx_index.log")
 
     min_spots = parsed.min_spots
     min_n_indexed = parsed.min_n_indexed

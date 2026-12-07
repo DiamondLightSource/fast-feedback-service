@@ -26,32 +26,86 @@ class DeviceProbeFailed(ExecutableError):
     """The executable runs but cannot enumerate GPU devices. A node fault."""
 
 
-def setup_rich_logging(level=logging.DEBUG):
-    """Setup a rich-based logging output. Using for debug running."""
-    rootLogger = logging.getLogger()
+# spdlog level names that logging does not define, mapped to their
+# logging equivalents; LOG_LEVEL is shared with the C++ stages
+SPDLOG_LEVEL_NAMES = {"err": "ERROR", "trace": "DEBUG", "off": "CRITICAL"}
 
+
+def setup_rich_logging(
+    level: int | str | None = None, filename: str | None = None
+) -> None:
+    """
+    Configure the root logger's level, console handler and log file.
+
+    https://github.com/DiamondLightSource/python-workflows/blob/main/src/workflows/services/common_service.py
+
+    Args:
+        level:    Logging constant or level name. Defaults to the
+                  LOG_LEVEL environment variable, then INFO.
+        filename: Log file, written whether or not stdout is a terminal.
+    """
+    # Resolve a level name to its logging constant. An unknown name
+    # falls back to INFO and is reported once the handlers exist
+    level = level or os.getenv("LOG_LEVEL") or "INFO"
+    unknown_level = None
+    if isinstance(level, str):
+        name = SPDLOG_LEVEL_NAMES.get(level.lower(), level.upper())
+        loglevel = logging.getLevelNamesMapping().get(name)
+        if loglevel is None:
+            unknown_level, loglevel = level, logging.INFO
+    else:
+        loglevel = level
+
+    rootLogger = logging.getLogger()
+    rootLogger.setLevel(loglevel)
+
+    # Replace console/file stream handlers while preserving any
+    # non-stream handlers such as the workflows CallbackHandler.
     for handler in list(rootLogger.handlers):
-        # We want to replace the streamhandler
+        # We want to replace the streamhandlers
         if isinstance(handler, logging.StreamHandler):
-            rootLogger.handlers.remove(handler)
-        # We also want to lower the output level, so pin this to the existing
-        handler.setLevel(rootLogger.level)
+            rootLogger.removeHandler(handler)
+            handler.close()
 
     # Check if we're in a TTY (interactive) or not (k8s container)
     is_tty = sys.stdout.isatty()
 
+    # For non-interactive, simple format: just the message
+    not_tty_formatter = logging.Formatter("%(message)s")
+
     if is_tty:
         # Interactive mode: use RichHandler with formatting
-        rootLogger.handlers.append(
-            RichHandler(level=level, log_time_format="[%Y-%m-%d %H:%M:%S]")
+        console = RichHandler(
+            rich_tracebacks=True,
+            show_time=True,
+            show_level=True,
+            show_path=False,
+            log_time_format="[%Y-%m-%d %H:%M:%S]",
+        )
+        console.setLevel(loglevel)
+        console.setFormatter(
+            logging.Formatter("[PID:%(process)d] [%(filename)s:%(lineno)d] %(message)s")
         )
     else:
         # Container mode: simple output for Graylog
-        handler = logging.StreamHandler(sys.stdout)
-        handler.setLevel(level)
-        # Simple format: just the message
-        handler.setFormatter(logging.Formatter("%(message)s"))
-        rootLogger.handlers.append(handler)
+        console = logging.StreamHandler(sys.stdout)
+        console.setLevel(loglevel)
+        console.setFormatter(not_tty_formatter)
+
+    rootLogger.addHandler(console)
+
+    if filename:
+        file_handler = logging.FileHandler(
+            filename,
+            mode="w",
+            encoding="utf-8",
+        )
+        file_handler.setLevel(loglevel)
+        file_handler.setFormatter(not_tty_formatter)
+        rootLogger.addHandler(file_handler)
+
+    if unknown_level:
+        logger.warning("Unknown log level %r, using INFO", unknown_level)
 
 
 def find_executable(env_var: str, name: str, probe: bool = True) -> Path:

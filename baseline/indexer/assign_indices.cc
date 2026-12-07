@@ -2,15 +2,14 @@
 #define ASSIGN_INDICES_H
 #include <Eigen/Dense>
 #include <cmath>
-#include <experimental/mdspan>
+#include <mdspan/mdspan.hpp>
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
 
 template <typename T>
-using mdspan_type =
-  std::experimental::mdspan<T, std::experimental::dextents<size_t, 2>>;
+using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 
 constexpr double pi_4 = M_PI / 4;
 

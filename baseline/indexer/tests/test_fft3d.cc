@@ -10,8 +10,7 @@ using Eigen::Matrix3d;
 using Eigen::Vector3d;
 
 template <typename T>
-using mdspan_type =
-  std::experimental::mdspan<T, std::experimental::dextents<size_t, 2>>;
+using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 
 TEST(BaselineIndexer, map_centroids_to_reciprocal_space_test) {
     std::vector<double> reciprocal_space_vectors_data = {
