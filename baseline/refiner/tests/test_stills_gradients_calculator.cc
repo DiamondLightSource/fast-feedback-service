@@ -13,7 +13,7 @@
 #include "detector_parameterisation.cc"
 #include "gemmi/symmetry.hpp"
 #include "gemmi/unitcell.hpp"
-#include "ssx_gradients_calculator.cc"
+#include "stills_gradients_calculator.cc"
 #include "orientation_parameterisation.cc"
 
 using Eigen::Vector3d;
@@ -67,9 +67,12 @@ TEST(BaselineIndexer, stills_gradients_calculator_test) {
         -0.4983726631441808,
         0.562585385090784,
         -0.32648449520640777,
-        -0.47689321400077117};
+        -0.47689321400077117
+    };
     std::vector<double> delpsi = {
-        0.0016520703384543633, 0.004519591551406876};
+        0.0016520703384543633,
+        0.004519591551406876
+    };
 
     table.add_column("miller_index", 2, 3, miller_index);
     table.add_column("s1", 2, 3, s1);

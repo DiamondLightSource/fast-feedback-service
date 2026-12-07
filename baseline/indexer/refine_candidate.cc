@@ -57,8 +57,8 @@ struct RefineFunctor {
 };
 
 struct SSXRefineFunctor {
-    SSXTarget &target;
-    explicit SSXRefineFunctor(SSXTarget& t) : target(t) {}
+    StillsTarget &target;
+    explicit SSXRefineFunctor(StillsTarget& t) : target(t) {}
 
     int operator()(const Eigen::VectorXd &x, Eigen::VectorXd &fvec) {
         // x has dimensions of the number of parameters (i.e. nx1)
@@ -143,7 +143,7 @@ Vector3d refine_ssx_indexing_candidate(Crystal &crystal,
                                  MonochromaticBeam &beam,
                                  Panel &panel,
                                  ReflectionTable &sel_obs) {
-    SSXTarget target(crystal, beam, panel, sel_obs);
+    StillsTarget target(crystal, beam, panel, sel_obs);
     Eigen::VectorXd x(target.nparams());
     OrientationParameterisation u_param = target.orientation_parameterisation();
     std::vector<double> uparams = u_param.get_params();

@@ -8,7 +8,6 @@ Usage: ./build/bin/ssx_index -r results_ffs.h5 -e imported.expt -c 79 79 38 90 9
 import argparse
 import json
 import logging
-import os
 import sys
 import time
 from dataclasses import dataclass
@@ -114,7 +113,7 @@ class GPUIndexer:
     def s0(self):
         return self._s0
 
-    def index(self, xyzobs_px: np.array, space_group: str = "P1") -> IndexingResult:
+    def index(self, xyzobs_px: np.array) -> IndexingResult:
         n_initial = int(xyzobs_px.size / 3)
         if xyzobs_px.size < (self.min_spots * 3):
             indexing_result = IndexingResult(
@@ -170,7 +169,7 @@ class GPUIndexer:
                 self.s0,
                 self.panel,
                 self.min_n_indexed,
-                self.outlier_algorithm
+                self.outlier_algorithm,
             )
             if not ssx_index_result:
                 indexing_result = IndexingResult(
@@ -185,7 +184,7 @@ class GPUIndexer:
                 lattices=[
                     IndexedLatticeResult(
                         unit_cell=tuple(ssx_index_result.cell_parameters),
-                        space_group=space_group,
+                        space_group="P1",
                         n_indexed=n_indexed,
                         A_matrix=ssx_index_result.A_matrix.flatten(),
                         miller_indices=ssx_index_result.miller_indices,

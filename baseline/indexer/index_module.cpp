@@ -239,11 +239,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
     // Now predict (generates xyzcal.px and delpsi).
     ReflectionTable refls;
     refls.add_column("xyzobs.mm.value", xyzobs_mm_indexed_data.size() / 3, 3, xyzobs_mm_indexed_data);
-    refls.add_column(
-      "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
-    /*refls.add_column(
-        "xyzobs.mm.value"
-    )*/
+    refls.add_column("miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
     simple_still_reflection_predictor(s0, A, panel, refls);
 
     auto delpsi_ = refls.column<double>("delpsical.rad");
@@ -266,7 +262,6 @@ std::optional<IndexingResult> index_from_ssx_cells(
     ReflectionTable filtered_refls = refls.select(sel_for_indexed);
 
     MonochromaticBeam beam = MonochromaticBeam(s0);
-
     refine_ssx_crystal(crystals[max_index], filtered_refls, beam, panel);
 
     Matrix3d A2 = crystals[max_index].get_A_matrix();
@@ -276,34 +271,18 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     // Constrain cell after outlier rejection
 
-    Crystal xtal = Crystal(A2, *gemmi::find_spacegroup_by_name("P1"));
+    //Crystal xtal = Crystal(A2, *gemmi::find_spacegroup_by_name("P1"));
     //xtal.apply_lattice_constraints();
 
     // Now predict (generates xyzcal.px and delpsi).
     ReflectionTable refls2;
-    refls2.add_column(
-      "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
-    simple_still_reflection_predictor(s0, xtal.get_A_matrix(), panel, refls2);
+    refls2.add_column("miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
+    simple_still_reflection_predictor(s0, A2, panel, refls2);
 
     auto delpsi_2 = refls2.column<double>("delpsical.rad");
     auto &delpsi2 = delpsi_2.value();
     auto xyzcal_px_2 = refls2.column<double>("xyzcal.px");
     auto &xyzcal_px2 = xyzcal_px_2.value();
-
-
-    // Then redo sauter poon.
-    /*std::vector<bool> sel_for_indexed2;
-    switch (outlier_algorithm) {
-    case OutlierAlgorithm::SauterPoon:
-        sel_for_indexed2 = sauter_poon_outlier_rejection(xyzobs_px_indexed, xyzcal_px2);
-        break;
-    case OutlierAlgorithm::MaxSeparation:
-        sel_for_indexed2 =
-          max_separation_outlier_rejection(xyzobs_px_indexed, xyzcal_px2);
-        break;
-    }*/
-
-    
 
     double rmsd_x = 0.0;
     double rmsd_y = 0.0;
@@ -345,8 +324,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
     }
 
     // select on the reflection table.
-    refls2.add_column(
-      "xyzobs.px.value", xyzobs_px_indexed.extent(0), 3, xyzobs_px_indexed_data);
+    refls2.add_column("xyzobs.px.value", xyzobs_px_indexed.extent(0), 3, xyzobs_px_indexed_data);
     ReflectionTable filtered = refls2.select(sel_for_indexed);
 
     // Get the data arrays to return.
@@ -370,11 +348,11 @@ std::optional<IndexingResult> index_from_ssx_cells(
       xyzobs_px_filtered.data_handle() + xyzobs_px_filtered.size());
     std::vector<double> delpsi_vec(delpsi.data_handle(),
                                    delpsi.data_handle() + delpsi.size());
-    gemmi::UnitCell bc = xtal.get_unit_cell();
+    gemmi::UnitCell bc = crystals[max_index].get_unit_cell();
     std::vector<double> best_constrained_cell = {bc.a, bc.b, bc.c, bc.alpha, bc.beta, bc.gamma};
   
     return IndexingResult{best_constrained_cell,
-                          xtal.get_A_matrix(),
+                          crystals[max_index].get_A_matrix(),
                           std::move(miller_index_vec),
                           std::move(xyzobs_px_vec),
                           std::move(xyzcal_px_vec),

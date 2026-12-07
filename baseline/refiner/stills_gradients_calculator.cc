@@ -17,14 +17,11 @@ struct ReflectionGeometry {
     Vector3d q;
     Vector3d q0;
     Vector3d r;
-
     Vector3d e1;
     Vector3d c0;
     Vector3d s0u;
-
     double q_scalar;
     double qq;
-
     double q0_cross_s0u_norm;
     double wavelength;
 };
@@ -39,11 +36,9 @@ inline Vector3d de1_dp(const Vector3d& e1,
 
 inline Eigen::Matrix3d skew_symm(const Eigen::Vector3d& v) {
     Eigen::Matrix3d m;
-
-    m <<   0.0,   -v.z(),  v.y(),
-         v.z(),    0.0,   -v.x(),
+    m << 0.0,   -v.z(),  v.y(),
+        v.z(),    0.0,   -v.x(),
         -v.y(),   v.x(),   0.0;
-
     return m;
 }
 
@@ -56,32 +51,21 @@ inline Eigen::Matrix3d dRq_de(
     if (std::abs(theta) < 1e-20) {
         return Eigen::Matrix3d::Zero();
     }
-
     Eigen::Vector3d e1_u = e1.normalized();
+    Eigen::Matrix3d R = Eigen::AngleAxisd(theta, e1_u).toRotationMatrix();
+    Eigen::Vector3d v = theta * e1_u;
+    Eigen::Matrix3d q_x = skew_symm(q);
+    Eigen::Matrix3d v_x = skew_symm(v);
+    Eigen::Matrix3d vvt = v * v.transpose();
+    Eigen::Matrix3d Rt = R.transpose();
 
-    Eigen::Matrix3d R =
-        Eigen::AngleAxisd(theta, e1_u).toRotationMatrix();
-
-    Eigen::Vector3d v =
-        theta * e1_u;
-
-    Eigen::Matrix3d q_x =
-        skew_symm(q);
-
-    Eigen::Matrix3d v_x =
-        skew_symm(v);
-
-    Eigen::Matrix3d vvt =
-        v * v.transpose();
-
-    Eigen::Matrix3d Rt =
-        R.transpose();
-
-    return (-1.0 / theta)
-        * R
-        * q_x
+    return (-1.0 / theta) * R * q_x
         * (vvt + (Rt - Eigen::Matrix3d::Identity()) * v_x);
 }
+
+/*
+Gradients calculator for refining orientation and cell parameters only.
+*/
 
 class StillsGradientsCalculator {
   public:
@@ -118,13 +102,11 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
     double wavelength = 1.0/s0_norm;
 
     for (int i = 0; i < n_ref; ++i) {
-
         Vector3d hkl_i{
             static_cast<double>(hkl(i,0)),
             static_cast<double>(hkl(i,1)),
             static_cast<double>(hkl(i,2))
         };
-
         Vector3d q = UB * hkl_i;
         double q_scalar = q.norm();
         Vector3d q0 = q / q_scalar;
@@ -151,7 +133,6 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
 
     auto delpsi_ = obs.column<double>("delpsical.rad");
     const auto &delpsi = delpsi_.value();
-    //int n_ref = delpsi.extent(0);
     // assume one panel detector for now
     // Some templating to handle multi-panel/single panel detectors? will need a function to pass in a panel array
     // and return D array.
@@ -163,7 +144,6 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
     for (int i = 0; i < n_ref; i++) {
         Eigen::Map<const Vector3d> s1_i(&s1(i, 0));
         Vector3d pv_this = D * s1_i;
-        //pv[i] = pv_this;
         double pvinv = 1.0 / pv_this[2];
         w_inv[i] = pvinv;
         uw_inv[i] = pvinv * pv_this[0];
@@ -191,19 +171,10 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
             Vector3d dq0 = (geom[k].q_scalar * dq - q_dot_dq * geom[k].q0) / geom[k].qq;
             
             Vector3d de1_this = de1_dp(geom[k].e1, dq0.cross(geom[k].s0u), geom[k].q0_cross_s0u_norm);
-            Matrix3d dr_de1 =
-                dRq_de(delpsi(k,0),
-                    geom[k].e1,
-                    geom[k].q);
+            Matrix3d dr_de1 = dRq_de(delpsi(k,0), geom[k].e1, geom[k].q);
 
             Vector3d drde_dedp = dr_de1 * de1_this;
-            Vector3d dpv =
-                D *
-                (
-                    dr
-                    + geom[k].e1.cross(geom[k].r) * dDeltaPsi
-                    + drde_dedp
-                );
+            Vector3d dpv = D * (dr + geom[k].e1.cross(geom[k].r) * dDeltaPsi + drde_dedp);
 
             double w_inv_this = w_inv[k];
             gradient[k] = w_inv_this * (dpv[0] - dpv[2] * uw_inv[k]);
@@ -212,7 +183,7 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
         }
         gradients.push_back(gradient);
     }
-
+    // cell parameter derivatives
     for (int j = 0; j < db_dp.size(); j++) {
         // each gradient is dx/dp, dy/dp, dz/dp
         std::vector<double> gradient(n_ref * 3);
@@ -229,20 +200,9 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
             Vector3d dq0 = (geom[k].q_scalar * dq - q_dot_dq * geom[k].q0) / geom[k].qq;
             
             Vector3d de1_this = de1_dp(geom[k].e1, dq0.cross(geom[k].s0u), geom[k].q0_cross_s0u_norm);
-            Matrix3d dr_de1 =
-                dRq_de(delpsi(k,0),
-                    geom[k].e1,
-                    geom[k].q);
-
-            Vector3d drde_dedp =
-                dr_de1 * de1_this;
-            Vector3d dpv =
-                D *
-                (
-                    dr
-                    + geom[k].e1.cross(geom[k].r) * dDeltaPsi
-                    + drde_dedp
-                );
+            Matrix3d dr_de1 = dRq_de(delpsi(k,0), geom[k].e1, geom[k].q);
+            Vector3d drde_dedp = dr_de1 * de1_this;
+            Vector3d dpv = D * (dr + geom[k].e1.cross(geom[k].r) * dDeltaPsi + drde_dedp);
 
             double w_inv_this = w_inv[k];
             gradient[k] = w_inv_this * (dpv[0] - dpv[2] * uw_inv[k]);
@@ -251,7 +211,5 @@ std::vector<std::vector<double>> StillsGradientsCalculator::get_gradients(
         }
         gradients.push_back(gradient);
     }
-
-
     return gradients;
 }

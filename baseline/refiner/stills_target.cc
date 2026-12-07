@@ -12,7 +12,7 @@
 #include "beam_parameterisation.cc"
 #include "cell_parameterisation.cc"
 #include "detector_parameterisation.cc"
-#include "ssx_gradients_calculator.cc"
+#include "stills_gradients_calculator.cc"
 #include "orientation_parameterisation.cc"
 #include "stills_predictor.cc"
 
@@ -20,9 +20,9 @@ using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
 
-class SSXTarget {
+class StillsTarget {
   public:
-    SSXTarget(Crystal &crystal,
+    StillsTarget(Crystal &crystal,
            const MonochromaticBeam &beam,
            const Panel &panel,
            ReflectionTable &obs);
@@ -47,7 +47,7 @@ class SSXTarget {
     std::vector<double> rmsds_ = {0.0, 0.0, 0.0};
 };
 
-SSXTarget::SSXTarget(Crystal &crystal,
+StillsTarget::StillsTarget(Crystal &crystal,
                const MonochromaticBeam &beam,
                const Panel &panel,
                ReflectionTable &obs)
@@ -62,28 +62,28 @@ SSXTarget::SSXTarget(Crystal &crystal,
     n_params = orientationparam.get_params().size() + cellparam.get_params().size();
 };
 
-int SSXTarget::nref() const {
+int StillsTarget::nref() const {
     return n_ref;
 }
 
-int SSXTarget::nparams() const {
+int StillsTarget::nparams() const {
     return n_params;
 }
 
-std::vector<double> SSXTarget::rmsds() const {
+std::vector<double> StillsTarget::rmsds() const {
     return rmsds_;
 }
 
-CellParameterisation SSXTarget::cell_parameterisation() const {
+CellParameterisation StillsTarget::cell_parameterisation() const {
     return cellparam;
 }
 
-OrientationParameterisation SSXTarget::orientation_parameterisation() const {
+OrientationParameterisation StillsTarget::orientation_parameterisation() const {
     return orientationparam;
 }
 
 
-std::vector<double> SSXTarget::residuals(std::vector<double> x) {
+std::vector<double> StillsTarget::residuals(std::vector<double> x) {
     std::vector<double> U_params = {x[0], x[1], x[2]};
     std::vector<double> B_params = {x[3], x[4], x[5], x[6], x[7], x[8]};
     orientationparam.set_params(U_params);
@@ -122,6 +122,6 @@ std::vector<double> SSXTarget::residuals(std::vector<double> x) {
     return residuals;
 }
 
-std::vector<std::vector<double>> SSXTarget::gradients() const {
+std::vector<std::vector<double>> StillsTarget::gradients() const {
     return calculator.get_gradients(obs, beam.get_s0(), panel_);
 }
