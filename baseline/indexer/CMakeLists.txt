@@ -36,7 +36,7 @@ install(TARGETS baseline_indexer RUNTIME DESTINATION ${FFS_INSTALL_BINDIR} COMPO
 
 # Create Python module
 nanobind_add_module(index index_module.cpp)
-target_include_directories(index PRIVATE ${CMAKE_SOURCE_DIR}/baseline/predictor)
-target_link_libraries(index PRIVATE Eigen3::Eigen dx2 Python::Module)
+target_include_directories(index PRIVATE ${CMAKE_SOURCE_DIR}/baseline/predictor ${CMAKE_SOURCE_DIR}/baseline/refiner)
+target_link_libraries(index PRIVATE Eigen3::Eigen dx2 Python::Module ffs_common spdlog::spdlog)
 
 install(TARGETS index LIBRARY DESTINATION ${FFS_INSTALL_PYTHONDIR} COMPONENT ffs)
