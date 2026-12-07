@@ -6,14 +6,14 @@
 #include <dx2/detector.hpp>
 #include <dx2/experiment.hpp>
 #include <dx2/reflection.hpp>
-#include <iostream>
 #include <exception>
+#include <iostream>
 
 #include "beam_parameterisation.cc"
 #include "cell_parameterisation.cc"
 #include "detector_parameterisation.cc"
-#include "stills_gradients_calculator.cc"
 #include "orientation_parameterisation.cc"
+#include "stills_gradients_calculator.cc"
 #include "stills_predictor.cc"
 
 using Eigen::Matrix3d;
@@ -23,9 +23,9 @@ using Eigen::Vector3i;
 class StillsTarget {
   public:
     StillsTarget(Crystal &crystal,
-           const MonochromaticBeam &beam,
-           const Panel &panel,
-           ReflectionTable &obs);
+                 const MonochromaticBeam &beam,
+                 const Panel &panel,
+                 ReflectionTable &obs);
     std::vector<std::vector<double>> gradients() const;
     std::vector<double> residuals(std::vector<double> x);
     int nref() const;
@@ -36,7 +36,7 @@ class StillsTarget {
 
   private:
     Crystal crystal;
-    const MonochromaticBeam& beam;
+    const MonochromaticBeam &beam;
     const Panel &panel_;
     ReflectionTable &obs;
     CellParameterisation cellparam;
@@ -48,9 +48,9 @@ class StillsTarget {
 };
 
 StillsTarget::StillsTarget(Crystal &crystal,
-               const MonochromaticBeam &beam,
-               const Panel &panel,
-               ReflectionTable &obs)
+                           const MonochromaticBeam &beam,
+                           const Panel &panel,
+                           ReflectionTable &obs)
     : crystal(crystal),
       beam(beam),
       panel_(panel),
@@ -81,7 +81,6 @@ CellParameterisation StillsTarget::cell_parameterisation() const {
 OrientationParameterisation StillsTarget::orientation_parameterisation() const {
     return orientationparam;
 }
-
 
 std::vector<double> StillsTarget::residuals(std::vector<double> x) {
     std::vector<double> U_params = {x[0], x[1], x[2]};

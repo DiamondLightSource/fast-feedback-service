@@ -15,10 +15,10 @@
 #include <tuple>
 
 #include "assign_indices.cc"
+#include "ffs_logger.hpp"
+#include "refine_candidate.cc"
 #include "stills_predictor.cc"
 #include "xyz_to_rlp.cc"
-#include "refine_candidate.cc"
-#include "ffs_logger.hpp"
 
 namespace nb = nanobind;
 
@@ -223,8 +223,10 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     // Now predict (generates xyzcal.px and delpsi).
     ReflectionTable refls;
-    refls.add_column("xyzobs.mm.value", xyzobs_mm_indexed_data.size() / 3, 3, xyzobs_mm_indexed_data);
-    refls.add_column("miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
+    refls.add_column(
+      "xyzobs.mm.value", xyzobs_mm_indexed_data.size() / 3, 3, xyzobs_mm_indexed_data);
+    refls.add_column(
+      "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
     simple_still_reflection_predictor(s0, A, panel, refls);
 
     auto delpsi_ = refls.column<double>("delpsical.rad");
@@ -248,8 +250,13 @@ std::optional<IndexingResult> index_from_ssx_cells(
     MonochromaticBeam beam = MonochromaticBeam(s0);
 
     // Refine the crystal orientation and cell parameters (in space group P1)
-    Vector3d rmsd = refine_ssx_indexing_candidate(crystals[max_index], beam, panel, filtered_refls);
-    logger.info("rmsds(X,Y,Psi) {:.5f} {:.5f} {:.5f} on {} reflections", rmsd[0], rmsd[1], rmsd[2], filtered_refls.size());
+    Vector3d rmsd =
+      refine_ssx_indexing_candidate(crystals[max_index], beam, panel, filtered_refls);
+    logger.info("rmsds(X,Y,Psi) {:.5f} {:.5f} {:.5f} on {} reflections",
+                rmsd[0],
+                rmsd[1],
+                rmsd[2],
+                filtered_refls.size());
 
     Matrix3d A2 = crystals[max_index].get_A_matrix();
     if (!A2.allFinite()) {
@@ -258,7 +265,8 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     // Now predict (generates xyzcal.px and delpsi).
     ReflectionTable refls2;
-    refls2.add_column("miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
+    refls2.add_column(
+      "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
     simple_still_reflection_predictor(s0, A2, panel, refls2);
 
     auto delpsi_2 = refls2.column<double>("delpsical.rad");
@@ -306,7 +314,8 @@ std::optional<IndexingResult> index_from_ssx_cells(
     }
 
     // select on the reflection table.
-    refls2.add_column("xyzobs.px.value", xyzobs_px_indexed.extent(0), 3, xyzobs_px_indexed_data);
+    refls2.add_column(
+      "xyzobs.px.value", xyzobs_px_indexed.extent(0), 3, xyzobs_px_indexed_data);
     ReflectionTable filtered = refls2.select(sel_for_indexed);
 
     // Get the data arrays to return.
@@ -331,8 +340,13 @@ std::optional<IndexingResult> index_from_ssx_cells(
     std::vector<double> delpsi_vec(delpsi.data_handle(),
                                    delpsi.data_handle() + delpsi.size());
     gemmi::UnitCell best_cell = crystals[max_index].get_unit_cell();
-    std::vector<double> best_cell_values = {best_cell.a, best_cell.b, best_cell.c, best_cell.alpha, best_cell.beta, best_cell.gamma};
-  
+    std::vector<double> best_cell_values = {best_cell.a,
+                                            best_cell.b,
+                                            best_cell.c,
+                                            best_cell.alpha,
+                                            best_cell.beta,
+                                            best_cell.gamma};
+
     return IndexingResult{best_cell_values,
                           crystals[max_index].get_A_matrix(),
                           std::move(miller_index_vec),

@@ -13,8 +13,8 @@
 #include "detector_parameterisation.cc"
 #include "gemmi/symmetry.hpp"
 #include "gemmi/unitcell.hpp"
-#include "stills_gradients_calculator.cc"
 #include "orientation_parameterisation.cc"
+#include "stills_gradients_calculator.cc"
 
 using Eigen::Vector3d;
 using json = nlohmann::json;
@@ -55,37 +55,49 @@ TEST(BaselineIndexer, stills_gradients_calculator_test) {
     // For cell, params are already non-zero.
 
     StillsGradientsCalculator calculator(orientation_parameterisation,
-                                   cell_parameterisation);
+                                         cell_parameterisation);
 
     // The calculator is validated against the equivalent calculator results in dials,
     // on data from a couple of randomly chosen reflections with non-zero hkl.
     ReflectionTable table;
     std::vector<int> miller_index = {1, 7, 19, 1, 8, 19};
-    std::vector<double> s1 = {
-        0.5717002037629181,
-        -0.2744178280213018,
-        -0.4983726631441808,
-        0.562585385090784,
-        -0.32648449520640777,
-        -0.47689321400077117
-    };
-    std::vector<double> delpsi = {
-        0.0016520703384543633,
-        0.004519591551406876
-    };
+    std::vector<double> s1 = {0.5717002037629181,
+                              -0.2744178280213018,
+                              -0.4983726631441808,
+                              0.562585385090784,
+                              -0.32648449520640777,
+                              -0.47689321400077117};
+    std::vector<double> delpsi = {0.0016520703384543633, 0.004519591551406876};
 
     table.add_column("miller_index", 2, 3, miller_index);
     table.add_column("s1", 2, 3, s1);
     table.add_column("delpsical.rad", 2, 1, delpsi);
-    // Order of gradients here - orientation, cell, 
-    std::vector<std::vector<double>> gradients = calculator.get_gradients(
-        table, beam.get_s0(), panel);
-
+    // Order of gradients here - orientation, cell,
+    std::vector<std::vector<double>> gradients =
+      calculator.get_gradients(table, beam.get_s0(), panel);
 
     std::vector<std::vector<double>> expected_orientation_gradients;
-    expected_orientation_gradients.push_back({-0.03879747213587703, -0.04907813440039554, 0.0869349456212235, 0.09037477286308339, -0.00043923822655963444, -0.0005085207679797436}); //P1: X0,X1,Y0,Y1,PHI0,PHI1
-    expected_orientation_gradients.push_back({0.017534905339673494, 0.027205185499932623, -0.042013789522906936, -0.05285461794948031, -0.0008973431362300236, -0.000859929529049468}); //P2: X0,X1,Y0,Y1,PHI0,PHI1
-    expected_orientation_gradients.push_back({0.08739309415113904, 0.1097021138828722, -0.19824410216454272, -0.2047168519090209, 1.571699051213086e-05, 1.616918162928048e-05}); //P3: X0,X1,Y0,Y1,PHI0,PHI1
+    expected_orientation_gradients.push_back(
+      {-0.03879747213587703,
+       -0.04907813440039554,
+       0.0869349456212235,
+       0.09037477286308339,
+       -0.00043923822655963444,
+       -0.0005085207679797436});  //P1: X0,X1,Y0,Y1,PHI0,PHI1
+    expected_orientation_gradients.push_back(
+      {0.017534905339673494,
+       0.027205185499932623,
+       -0.042013789522906936,
+       -0.05285461794948031,
+       -0.0008973431362300236,
+       -0.000859929529049468});  //P2: X0,X1,Y0,Y1,PHI0,PHI1
+    expected_orientation_gradients.push_back(
+      {0.08739309415113904,
+       0.1097021138828722,
+       -0.19824410216454272,
+       -0.2047168519090209,
+       1.571699051213086e-05,
+       1.616918162928048e-05});  //P3: X0,X1,Y0,Y1,PHI0,PHI1
     int offset = 0;
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < gradients[i + offset].size(); ++j) {
@@ -94,13 +106,42 @@ TEST(BaselineIndexer, stills_gradients_calculator_test) {
         }
     }
     std::vector<std::vector<double>> expected_cell_gradients;
-    expected_cell_gradients.push_back({0.005646144535074119, 0.0060155631884764825, -0.0019159090846379181, -0.0013181357470549429, 3.8181529561707324e-05, 3.725104541865601e-05});
-    expected_cell_gradients.push_back({0.12130498112852056, 0.16165256174692186, 0.2537803310175336, 0.3263646201842727, -7.000620091407717e-05, -0.00015774947714943305});
-    expected_cell_gradients.push_back({1.5986943461352294, 1.708040185991617, 0.26348448211997205, 0.34940825023617866, -0.00319507580493742, -0.0031142185969025155});
-    expected_cell_gradients.push_back({0.036067170410781946, 0.04196973779055211, 0.06935645493112676, 0.078728595901985, -2.4037383358110216e-06, -2.1722123621239584e-05});
-    expected_cell_gradients.push_back({0.16615938350508835, 0.17626311403778142, 0.03295665102219073, 0.043749144914592246, -0.00017458261881909647, -0.00017064865642514433});
-    expected_cell_gradients.push_back({1.0942168060391972, 1.3230904672256258, 0.38488023837468516, 0.5100114163244898, -0.0020828485977891415, -0.002355478915744269});
-
+    expected_cell_gradients.push_back({0.005646144535074119,
+                                       0.0060155631884764825,
+                                       -0.0019159090846379181,
+                                       -0.0013181357470549429,
+                                       3.8181529561707324e-05,
+                                       3.725104541865601e-05});
+    expected_cell_gradients.push_back({0.12130498112852056,
+                                       0.16165256174692186,
+                                       0.2537803310175336,
+                                       0.3263646201842727,
+                                       -7.000620091407717e-05,
+                                       -0.00015774947714943305});
+    expected_cell_gradients.push_back({1.5986943461352294,
+                                       1.708040185991617,
+                                       0.26348448211997205,
+                                       0.34940825023617866,
+                                       -0.00319507580493742,
+                                       -0.0031142185969025155});
+    expected_cell_gradients.push_back({0.036067170410781946,
+                                       0.04196973779055211,
+                                       0.06935645493112676,
+                                       0.078728595901985,
+                                       -2.4037383358110216e-06,
+                                       -2.1722123621239584e-05});
+    expected_cell_gradients.push_back({0.16615938350508835,
+                                       0.17626311403778142,
+                                       0.03295665102219073,
+                                       0.043749144914592246,
+                                       -0.00017458261881909647,
+                                       -0.00017064865642514433});
+    expected_cell_gradients.push_back({1.0942168060391972,
+                                       1.3230904672256258,
+                                       0.38488023837468516,
+                                       0.5100114163244898,
+                                       -0.0020828485977891415,
+                                       -0.002355478915744269});
 
     offset = 3;
     for (int i = 0; i < 6; ++i) {

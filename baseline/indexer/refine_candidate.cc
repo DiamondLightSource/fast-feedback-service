@@ -12,13 +12,13 @@
 #include "cell_parameterisation.cc"
 #include "detector_parameterisation.cc"
 #include "orientation_parameterisation.cc"
-#include "target.cc"
 #include "stills_target.cc"
+#include "target.cc"
 
 struct RefineFunctor {
     Target &target;
 
-    explicit RefineFunctor(Target& t) : target(t) {}
+    explicit RefineFunctor(Target &t) : target(t) {}
 
     int operator()(const Eigen::VectorXd &x, Eigen::VectorXd &fvec) {
         // x has dimensions of the number of parameters (i.e. nx1)
@@ -58,7 +58,7 @@ struct RefineFunctor {
 
 struct SSXRefineFunctor {
     StillsTarget &target;
-    explicit SSXRefineFunctor(StillsTarget& t) : target(t) {}
+    explicit SSXRefineFunctor(StillsTarget &t) : target(t) {}
 
     int operator()(const Eigen::VectorXd &x, Eigen::VectorXd &fvec) {
         // x has dimensions of the number of parameters (i.e. nx1)
@@ -138,11 +138,10 @@ double refine_indexing_candidate(Crystal &crystal,
     return xyrmsd;
 }
 
-
 Vector3d refine_ssx_indexing_candidate(Crystal &crystal,
-                                 MonochromaticBeam &beam,
-                                 Panel &panel,
-                                 ReflectionTable &sel_obs) {
+                                       MonochromaticBeam &beam,
+                                       Panel &panel,
+                                       ReflectionTable &sel_obs) {
     StillsTarget target(crystal, beam, panel, sel_obs);
     Eigen::VectorXd x(target.nparams());
     OrientationParameterisation u_param = target.orientation_parameterisation();
