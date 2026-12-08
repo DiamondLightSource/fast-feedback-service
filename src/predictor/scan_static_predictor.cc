@@ -1,7 +1,8 @@
+#include "predictor/scan_static_predictor.hpp"
+
 #include <cassert>
 #include <cmath>
 #include <optional>
-#include "predictor/scan_static_predictor.hpp"
 
 constexpr double two_pi = 2 * M_PI;
 

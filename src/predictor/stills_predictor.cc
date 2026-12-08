@@ -1,6 +1,5 @@
 #include "predictor/stills_predictor.hpp"
 
-
 void simple_still_reflection_predictor(const Vector3d s0,
                                        const Matrix3d UB,
                                        const Panel &panel,

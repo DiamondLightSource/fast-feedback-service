@@ -16,8 +16,8 @@
 
 #include "assign_indices.cc"
 #include "ffs_logger.hpp"
-#include "refine_candidate.cc"
 #include "predictor/stills_predictor.hpp"
+#include "refine_candidate.cc"
 #include "xyz_to_rlp.cc"
 
 namespace nb = nanobind;
