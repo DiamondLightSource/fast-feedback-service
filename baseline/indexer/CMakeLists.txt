@@ -15,7 +15,6 @@ add_subdirectory(tests)
 add_executable(baseline_indexer
     indexer.cc
 )
-#target_include_directories(baseline_indexer PRIVATE ${CMAKE_SOURCE_DIR}/baseline/predictor)
 target_include_directories(baseline_indexer PRIVATE ${CMAKE_SOURCE_DIR}/baseline/refiner)
 target_link_libraries(baseline_indexer
     PRIVATE
