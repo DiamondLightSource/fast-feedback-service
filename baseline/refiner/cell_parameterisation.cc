@@ -1,11 +1,4 @@
-#pragma once
-#include <math.h>
-
-#include <Eigen/Dense>
-#include <dx2/crystal.hpp>
-#include <gemmi/math.hpp>  // for symmetric 3x3 matrix SMat33
-using Eigen::Matrix3d;
-using Eigen::Vector3d;
+#include "cell_parameterisation.hpp"
 
 double acos_deg(double x) {
     return 180.0 * std::acos(x) / M_PI;
@@ -254,31 +247,16 @@ std::vector<Matrix3d> SymmetrizeReduceEnlarge::forward_gradients() {
     return dB_dp(Bconverter);
 }
 
-class CellParameterisation {
-  public:
-    CellParameterisation(const Crystal &crystal);
-    std::vector<double> get_params() const;
-    void set_params(std::vector<double>);
-    Matrix3d get_state() const;
-    std::vector<Matrix3d> get_dS_dp() const;
-
-  private:
-    std::vector<double> params_ = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-    void compose();
-    Matrix3d B_{};
-    std::vector<Matrix3d> dS_dp{};
-    SymmetrizeReduceEnlarge SRE;
-};
 
 void CellParameterisation::compose() {
     std::vector<double> vals(params_.size());
     for (int i = 0; i < params_.size(); ++i) {
         vals[i] = 1E-5 * params_[i];
     }
-    SRE.set_orientation(B_);
-    SRE.forward_independent_parameters();
-    B_ = SRE.backward_orientation(vals);
-    dS_dp = SRE.forward_gradients();
+    SRE->set_orientation(B_);
+    SRE->forward_independent_parameters();
+    B_ = SRE->backward_orientation(vals);
+    dS_dp = SRE->forward_gradients();
     for (int i = 0; i < dS_dp.size(); ++i) {
         for (int j = 0; j < 3; ++j) {
             for (int k = 0; k < 3; ++k) {
@@ -289,9 +267,9 @@ void CellParameterisation::compose() {
 }
 
 CellParameterisation::CellParameterisation(const Crystal &crystal)
-    : B_(crystal.get_B_matrix()), SRE() {
-    SRE.set_orientation(B_);
-    std::vector<double> X = SRE.forward_independent_parameters();
+    : B_(crystal.get_B_matrix()), SRE(std::make_unique<SymmetrizeReduceEnlarge>()) {
+    SRE->set_orientation(B_);
+    std::vector<double> X = SRE->forward_independent_parameters();
     params_ = std::vector<double>(X.size());
     for (int i = 0; i < X.size(); ++i) {
         params_[i] = 1E5 * X[i];
