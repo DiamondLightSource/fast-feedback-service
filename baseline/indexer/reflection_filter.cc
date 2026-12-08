@@ -9,7 +9,7 @@
 #include <iostream>
 #include <random>
 
-#include "scan_static_predictor.cc"
+#include "predictor/scan_static_predictor.hpp"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
@@ -20,7 +20,7 @@ constexpr double iqr_multiplier = 3.0;
 constexpr size_t used_in_refinement_value = (1 << 3);  //used in refinement flag
 constexpr size_t centroid_outlier_value = (1 << 17);   //centroid outlier flag
 constexpr size_t overloaded_value = (1 << 10);         //overloaded flag
-
+constexpr size_t predicted_value = (1 << 0);  //predicted flag
 /**
  * @brief Generate a random selection of indices from a population up to a given sample size.
  * @param pop_size The size of the population that is to be selected from.

@@ -7,7 +7,7 @@
 #include "cell_parameterisation.cc"
 #include "detector_parameterisation.cc"
 #include "orientation_parameterisation.cc"
-#include "scan_static_predictor.cc"
+#include "predictor/scan_static_predictor.hpp"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;

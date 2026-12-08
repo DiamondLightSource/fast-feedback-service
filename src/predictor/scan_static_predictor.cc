@@ -1,17 +1,10 @@
-#ifndef DIALS_STATIC_PREDICTOR
-#define DIALS_STATIC_PREDICTOR
-#include <Eigen/Dense>
 #include <cassert>
 #include <cmath>
-#include <dx2/beam.hpp>
-#include <dx2/detector.hpp>
-#include <dx2/goniometer.hpp>
-#include <dx2/reflection.hpp>
 #include <optional>
+#include "predictor/scan_static_predictor.hpp"
 
 constexpr double two_pi = 2 * M_PI;
 
-using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
 
@@ -171,5 +164,3 @@ void simple_reflection_predictor(const MonochromaticBeam beam,
         flags(i, 0) = flags(i, 0) | predicted_value;
     }
 }
-
-#endif  // DIALS_STATIC_PREDICTOR

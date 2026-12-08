@@ -14,7 +14,7 @@
 #include "detector_parameterisation.cc"
 #include "orientation_parameterisation.cc"
 #include "stills_gradients_calculator.cc"
-#include "stills_predictor.cc"
+#include "predictor/stills_predictor.hpp"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;

@@ -38,7 +38,7 @@
 #include "gemmi/symmetry.hpp"
 #include "peaks_to_rlvs.cc"
 #include "refine_crystal.cc"
-#include "scan_static_predictor.cc"
+#include "predictor/scan_static_predictor.hpp"
 #include "score_crystals.cc"
 #include "version.hpp"
 #include "xyz_to_rlp.cc"

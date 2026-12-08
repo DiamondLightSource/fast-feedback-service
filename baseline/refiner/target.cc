@@ -14,7 +14,7 @@
 #include "detector_parameterisation.cc"
 #include "gradients_calculator.cc"
 #include "orientation_parameterisation.cc"
-#include "scan_static_predictor.cc"
+#include "predictor/scan_static_predictor.hpp"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
