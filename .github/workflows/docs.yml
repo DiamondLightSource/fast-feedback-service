@@ -25,7 +25,7 @@ jobs:
           # Full history and tags, so setuptools_scm can resolve the version
           fetch-depth: 0
       # Doxygen only parses the source, so no CUDA toolkit or the
-      # HDF5/Boost dependencies are needed here. Doxygen comes from
+      # HDF5 dependencies are needed here. Doxygen comes from
       # conda-forge, as the local instructions install it, and is pinned
       # so the API pages only change when this line does.
       - uses: mamba-org/setup-micromamba@v3.2.1
