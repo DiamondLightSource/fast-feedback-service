@@ -10,7 +10,6 @@ target_include_directories(test_connected_components PRIVATE
 target_link_libraries(test_connected_components PRIVATE
     ffs_common
     dx2::dx2
-    Boost::graph
     GTest::gtest_main
     Eigen3::Eigen
     spdlog::spdlog
@@ -28,3 +27,13 @@ target_link_libraries(test_dispersion PRIVATE
 )
 
 gtest_discover_tests(test_dispersion PROPERTIES LABELS "spotfinder-tests")
+
+add_executable(test_disjoint_sets test_disjoint_sets.cc)
+target_include_directories(test_disjoint_sets PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../connected_components
+)
+target_link_libraries(test_disjoint_sets PRIVATE
+    GTest::gtest_main
+)
+
+gtest_discover_tests(test_disjoint_sets PROPERTIES LABELS "spotfinder-tests")

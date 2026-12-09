@@ -10,6 +10,8 @@ add_library(predictor STATIC
     ${CMAKE_SOURCE_DIR}/src/predictor/ray_predictors.cc
     ${CMAKE_SOURCE_DIR}/src/predictor/threadpool.cc
     ${CMAKE_SOURCE_DIR}/src/predictor/predict.cc
+    ${CMAKE_SOURCE_DIR}/src/predictor/scan_static_predictor.cc
+    ${CMAKE_SOURCE_DIR}/src/predictor/stills_predictor.cc
 )
 target_include_directories(predictor PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(predictor

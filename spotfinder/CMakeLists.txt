@@ -2,7 +2,6 @@ project(spotfinder CXX CUDA)
 
 find_package(LZ4 REQUIRED)
 find_package(CUDAToolkit REQUIRED)
-find_package(Boost REQUIRED COMPONENTS graph)
 
 add_executable(spotfinder
     spotfinder.cc
@@ -19,7 +18,6 @@ target_link_libraries(spotfinder
     standalone
     LZ4::LZ4
     CUDA::cudart
-    Boost::graph
     lodepng
     nlohmann_json::nlohmann_json
     spdlog::spdlog

@@ -15,7 +15,9 @@
 #include <tuple>
 
 #include "assign_indices.cc"
-#include "stills_predictor.cc"
+#include "ffs_logger.hpp"
+#include "predictor/stills_predictor.hpp"
+#include "refine_candidate.cc"
 #include "xyz_to_rlp.cc"
 
 namespace nb = nanobind;
@@ -206,16 +208,23 @@ std::optional<IndexingResult> index_from_ssx_cells(
 
     // Select on the input xyzobs_px to get the values for only indexed reflections
     std::vector<double> xyzobs_px_indexed_data;
+    std::vector<double> xyzobs_mm_indexed_data;
     for (auto &i : selection) {
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 0));
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 1));
         xyzobs_px_indexed_data.push_back(xyzobs_px(i, 2));
+        std::array<double, 2> xymm = panel.px_to_mm(xyzobs_px(i, 0), xyzobs_px(i, 1));
+        xyzobs_mm_indexed_data.push_back(xymm[0]);
+        xyzobs_mm_indexed_data.push_back(xymm[1]);
+        xyzobs_mm_indexed_data.push_back(0.0);
     }
     mdspan_type<double> xyzobs_px_indexed = mdspan_type<double>(
       xyzobs_px_indexed_data.data(), xyzobs_px_indexed_data.size() / 3, 3);
 
     // Now predict (generates xyzcal.px and delpsi).
     ReflectionTable refls;
+    refls.add_column(
+      "xyzobs.mm.value", xyzobs_mm_indexed_data.size() / 3, 3, xyzobs_mm_indexed_data);
     refls.add_column(
       "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
     simple_still_reflection_predictor(s0, A, panel, refls);
@@ -237,6 +246,34 @@ std::optional<IndexingResult> index_from_ssx_cells(
         break;
     }
 
+    ReflectionTable filtered_refls = refls.select(sel_for_indexed);
+    MonochromaticBeam beam = MonochromaticBeam(s0);
+
+    // Refine the crystal orientation and cell parameters (in space group P1)
+    Vector3d rmsd =
+      refine_ssx_indexing_candidate(crystals[max_index], beam, panel, filtered_refls);
+    logger.info("rmsds(X,Y,Psi) {:.5f} {:.5f} {:.5f} on {} reflections",
+                rmsd[0],
+                rmsd[1],
+                rmsd[2],
+                filtered_refls.size());
+
+    Matrix3d A2 = crystals[max_index].get_A_matrix();
+    if (!A2.allFinite()) {
+        return std::nullopt;
+    }
+
+    // Now predict (generates xyzcal.px and delpsi).
+    ReflectionTable refls2;
+    refls2.add_column(
+      "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
+    simple_still_reflection_predictor(s0, A2, panel, refls2);
+
+    auto delpsi_2 = refls2.column<double>("delpsical.rad");
+    auto &delpsi2 = delpsi_2.value();
+    auto xyzcal_px_2 = refls2.column<double>("xyzcal.px");
+    auto &xyzcal_px2 = xyzcal_px_2.value();
+
     double rmsd_x = 0.0;
     double rmsd_y = 0.0;
     double rmsd_psi = 0.0;
@@ -246,11 +283,11 @@ std::optional<IndexingResult> index_from_ssx_cells(
         if (!sel_for_indexed[i]) {
             continue;
         }
-        double dx = xyzobs_px_indexed(i, 0) - xyzcal_px(i, 0);
-        double dy = xyzobs_px_indexed(i, 1) - xyzcal_px(i, 1);
+        double dx = xyzobs_px_indexed(i, 0) - xyzcal_px2(i, 0);
+        double dy = xyzobs_px_indexed(i, 1) - xyzcal_px2(i, 1);
         rmsd_x += dx * dx;
         rmsd_y += dy * dy;
-        rmsd_psi += delpsi(i, 0) * delpsi(i, 0);
+        rmsd_psi += delpsi2(i, 0) * delpsi2(i, 0);
         ++n;
     }
 
@@ -271,15 +308,15 @@ std::optional<IndexingResult> index_from_ssx_cells(
     // determine the boolean selection for the input data.
     std::vector<bool> boolean_selection(xyzobs_px_data.size() / 3, false);
     for (std::size_t i = 0; i < selection.size(); i++) {
-        if (sel_for_indexed[i]) {  // i.e. if indexed, and meets the delta_r filter
+        if (sel_for_indexed[i]) {  // i.e. if indexed, and meets the filter
             boolean_selection[selection[i]] = true;
         }
     }
 
     // select on the reflection table.
-    refls.add_column(
+    refls2.add_column(
       "xyzobs.px.value", xyzobs_px_indexed.extent(0), 3, xyzobs_px_indexed_data);
-    ReflectionTable filtered = refls.select(sel_for_indexed);
+    ReflectionTable filtered = refls2.select(sel_for_indexed);
 
     // Get the data arrays to return.
     delpsi_ = filtered.column<double>("delpsical.rad");
@@ -302,16 +339,23 @@ std::optional<IndexingResult> index_from_ssx_cells(
       xyzobs_px_filtered.data_handle() + xyzobs_px_filtered.size());
     std::vector<double> delpsi_vec(delpsi.data_handle(),
                                    delpsi.data_handle() + delpsi.size());
+    gemmi::UnitCell best_cell = crystals[max_index].get_unit_cell();
+    std::vector<double> best_cell_values = {best_cell.a,
+                                            best_cell.b,
+                                            best_cell.c,
+                                            best_cell.alpha,
+                                            best_cell.beta,
+                                            best_cell.gamma};
 
-    return IndexingResult(cells[max_index],
-                          A,
+    return IndexingResult{best_cell_values,
+                          crystals[max_index].get_A_matrix(),
                           std::move(miller_index_vec),
                           std::move(xyzobs_px_vec),
                           std::move(xyzcal_px_vec),
                           std::move(s1_vec),
                           std::move(delpsi_vec),
                           rmsds,
-                          std::move(boolean_selection));
+                          std::move(boolean_selection)};
 }
 
 NB_MODULE(index, m) {

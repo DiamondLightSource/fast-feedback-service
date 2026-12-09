@@ -1,12 +1,4 @@
-#include <Eigen/Dense>
-#include <cmath>
-#include <dx2/detector.hpp>
-#include <dx2/reflection.hpp>
-#include <optional>
-
-using Eigen::Matrix3d;
-using Eigen::Vector3d;
-using Eigen::Vector3i;
+#include "predictor/stills_predictor.hpp"
 
 void simple_still_reflection_predictor(const Vector3d s0,
                                        const Matrix3d UB,
@@ -38,6 +30,17 @@ void simple_still_reflection_predictor(const Vector3d s0,
         reflections.add_column("xyzcal.px", n_refl, 3, xyzcal_px_data);
         auto xyzcalpx_ = reflections.column<double>("xyzcal.px");
         xyzcal_px = xyzcalpx_.value();
+    }
+
+    mdspan_type<double> xyzcal_mm;
+    auto xyzcalmm_ = reflections.column<double>("xyzcal.mm");
+    if (xyzcalmm_.has_value()) {
+        xyzcal_mm = xyzcalmm_.value();
+    } else {
+        std::vector<double> xyzcal_mm_data(3 * n_refl, 0.0);
+        reflections.add_column("xyzcal.mm", n_refl, 3, xyzcal_mm_data);
+        auto xyzcalmm_ = reflections.column<double>("xyzcal.mm");
+        xyzcal_mm = xyzcalmm_.value();
     }
 
     mdspan_type<double> delpsical;
@@ -87,6 +90,8 @@ void simple_still_reflection_predictor(const Vector3d s0,
             }
             std::array<double, 2> xymm = intersect.value();
             std::array<double, 2> xypx = panel.mm_to_px(xymm[0], xymm[1]);
+            xyzcal_mm(i, 0) = xymm[0];
+            xyzcal_mm(i, 1) = xymm[1];
             xyzcal_px(i, 0) = xypx[0];
             xyzcal_px(i, 1) = xypx[1];
             s1(i, 0) = s1_this[0];
