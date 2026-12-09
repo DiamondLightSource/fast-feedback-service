@@ -28,7 +28,7 @@ class StillsTarget {
     std::vector<double> rmsds() const;
 
   private:
-    Crystal crystal;
+    Crystal& crystal;
     const MonochromaticBeam &beam;
     const Panel &panel_;
     ReflectionTable &obs;

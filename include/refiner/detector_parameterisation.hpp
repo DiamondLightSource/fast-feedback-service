@@ -40,10 +40,10 @@ class DetectorParameterisation {
     Vector3d current_origin{{0.0, 0.0, 0.0}};
     Vector3d current_d1{{0.0, 0.0, 0.0}};
     Vector3d current_d2{{0.0, 0.0, 0.0}};
-    bool _fix_dist{true};
+    bool _fix_dist{false};
     bool _fix_shift1{false};
-    bool _fix_shift2{true};
-    bool _fix_tau1{true};
-    bool _fix_tau2{true};
-    bool _fix_tau3{true};
+    bool _fix_shift2{false};
+    bool _fix_tau1{false};
+    bool _fix_tau2{false};
+    bool _fix_tau3{false};
 };

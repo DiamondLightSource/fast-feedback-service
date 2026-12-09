@@ -31,9 +31,9 @@ class Target {
     std::vector<double> rmsds() const;
 
   private:
-    Crystal crystal;
-    Goniometer goniometer;
-    MonochromaticBeam beam;
+    Crystal& crystal;
+    const Goniometer& goniometer;
+    MonochromaticBeam& beam;
     Panel &panel_;
     ReflectionTable &obs;
     CellParameterisation cellparam;

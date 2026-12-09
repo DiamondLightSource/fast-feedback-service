@@ -65,18 +65,12 @@ TEST(BaselineIndexer, gradients_calculator_test) {
     OrientationParameterisation orientation_parameterisation(crystal);
     CellParameterisation cell_parameterisation(crystal);
 
-    // Set non-zero parameters
-    std::vector<double> new_orient_params = {1.0, 2.0, 20};
-    std::vector<double> new_cell_params = {2279, 320, 138, -71, -31, -6};
-    orientation_parameterisation.set_params(new_orient_params);
-    cell_parameterisation.set_params(new_cell_params);
-
     GradientsCalculator calculator(orientation_parameterisation,
                                    cell_parameterisation,
                                    goniometer,
                                    beam_param,
                                    detector_param);
-
+    
     // The calculator is validated against the equivalent calculator results in dials,
     // on data from a couple of randomly chosen reflections.
     ReflectionTable table;
@@ -98,7 +92,28 @@ TEST(BaselineIndexer, gradients_calculator_test) {
     table.add_column("s1", 2, 3, s1);
     table.add_column("xyzcal.mm", 2, 3, xyzcal);
     // Order of gradients here - beam, orientation, cell, detector
+
+    std::vector<std::vector<double>> g1 = calculator.get_gradients(table);
+
+    // Set non-zero parameters
+    std::vector<double> new_orient_params = {1.0, 2.0, 20};
+    std::vector<double> new_cell_params = {2279, 320, 138, -71, -31, -6};
+    orientation_parameterisation.set_params(new_orient_params);
+    cell_parameterisation.set_params(new_cell_params);
+
     std::vector<std::vector<double>> gradients = calculator.get_gradients(table);
+
+    // check that the gradients updated after the params were updated.
+    bool changed = false;
+    for (size_t i = 0; i < g1.size(); ++i) {
+        for (size_t j = 0; j < g1[i].size(); ++j) {
+            if (std::abs(g1[i][j] - gradients[i][j]) > 1e-8) {
+                changed = true;
+                break;
+            }
+        }
+    }
+    EXPECT_TRUE(changed);
 
     // Beam parameters 0 and 2 are fixed - so zero gradients are returned.
     std::vector<std::vector<double>> expected_beam_gradients;

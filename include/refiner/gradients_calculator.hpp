@@ -24,7 +24,7 @@ class GradientsCalculator {
   private:
     OrientationParameterisation& uparam;
     CellParameterisation& bparam;
-    Goniometer goniometer;
-    BeamParameterisation beamparam;
-    DetectorParameterisation &Dparam;
+    const Goniometer& goniometer;
+    BeamParameterisation& beamparam;
+    DetectorParameterisation& Dparam;
 };
