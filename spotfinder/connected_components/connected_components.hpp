@@ -18,8 +18,8 @@
 
 struct Signal {
     uint32_t x, y;        // Coordinates of the pixel
-    int z;  //Image index within the pass; 0 in 2
-    uint32_t intensity;    // Pixel intensity, held at the widest pixel type
+    int z;                //Image index within the pass; 0 in 2
+    uint32_t intensity;   // Pixel intensity, held at the widest pixel type
     size_t linear_index;  // Linear index of the pixel
 };
 
@@ -364,14 +364,13 @@ class ConnectedComponents {
                         const uint32_t height,
                         const uint min_spot_size)
         : num_strong_pixels(0), num_strong_pixels_filtered(0) {
-
         const size_t num_pixels = static_cast<size_t>(width) * height;
 
         // Count the strong pixels first, so the signals and the forest are
         // allocated once at their final size. Each image's slice is kept for
         // the whole sweep in rotation data, so growth slack would last too.
         num_strong_pixels = std::count_if(
-        result_image, result_image + num_pixels, [](uint8_t m) { return m != 0; });
+          result_image, result_image + num_pixels, [](uint8_t m) { return m != 0; });
         signals.reserve(num_strong_pixels);
         sets = DisjointSets(num_strong_pixels);
 

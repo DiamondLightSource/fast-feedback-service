@@ -1023,7 +1023,8 @@ int run(const SpotfinderOptions &options,
                     } else if (options.save_to_h5 | options.output_for_index) {
                         SpotList spot_list =
                           connected_components_2d->find_2d_components(
-                            options.min_spot_size, options.max_peak_centroid_separation);
+                            options.min_spot_size,
+                            options.max_peak_centroid_separation);
                         const auto &reflections = spot_list.spots;
                         for (const auto &r : reflections) {
                             auto [x, y, z] = r.center_of_mass();
@@ -1296,8 +1297,10 @@ int run(const SpotfinderOptions &options,
         }
 
         // Step 2: Call find_3d_components
-        SpotList spot_list_3d = ConnectedComponents::find_3d_components(
-          std::move(slices), options.min_spot_size_3d, options.max_peak_centroid_separation);
+        SpotList spot_list_3d =
+          ConnectedComponents::find_3d_components(std::move(slices),
+                                                  options.min_spot_size_3d,
+                                                  options.max_peak_centroid_separation);
         const auto &reflections_3d = spot_list_3d.spots;
 
         // Step 3: Output the 3D reflections
