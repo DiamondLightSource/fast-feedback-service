@@ -1,5 +1,5 @@
-#include "beam_parameterisation.hpp"
-#include "refinement_utils.hpp"
+#include "refiner/beam_parameterisation.hpp"
+#include "refiner/refinement_utils.hpp"
 
 void BeamParameterisation::compose() {
     double mu1rad = params_[0] / 1000.0;
@@ -34,9 +34,9 @@ void BeamParameterisation::compose() {
 
 BeamParameterisation::BeamParameterisation(const MonochromaticBeam &beam,
                                            const Goniometer &goniometer,
-                                           bool fix_in_spindle_plane = true,
-                                           bool fix_out_spindle_plane = false,
-                                           bool fix_wavelength = true)
+                                           bool fix_in_spindle_plane,
+                                           bool fix_out_spindle_plane,
+                                           bool fix_wavelength)
     : _fix_in_spindle_plane{fix_in_spindle_plane},
       _fix_out_spindle_plane{fix_out_spindle_plane},
       _fix_wavelength{fix_wavelength} {

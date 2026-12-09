@@ -1,5 +1,5 @@
-#include "detector_parameterisation.hpp"
-#include "refinement_utils.hpp"
+#include "refiner/detector_parameterisation.hpp"
+#include "refiner/refinement_utils.hpp"
 
 void DetectorParameterisation::compose() {
     double t1r = params_[3] / 1000.0;
@@ -102,12 +102,12 @@ void DetectorParameterisation::compose() {
 }
 
 DetectorParameterisation::DetectorParameterisation(const Panel &p,
-                                                   bool fix_dist = false,
-                                                   bool fix_shift1 = false,
-                                                   bool fix_shift2 = false,
-                                                   bool fix_tau1 = false,
-                                                   bool fix_tau2 = false,
-                                                   bool fix_tau3 = false)
+                                                   bool fix_dist,
+                                                   bool fix_shift1,
+                                                   bool fix_shift2,
+                                                   bool fix_tau1,
+                                                   bool fix_tau2,
+                                                   bool fix_tau3)
     : _fix_dist{fix_dist},
       _fix_shift1{fix_shift1},
       _fix_shift2{fix_shift2},

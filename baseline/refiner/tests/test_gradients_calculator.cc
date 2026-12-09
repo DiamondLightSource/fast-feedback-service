@@ -8,13 +8,13 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
-#include "beam_parameterisation.cc"
-#include "cell_parameterisation.cc"
-#include "detector_parameterisation.cc"
+#include "refiner/beam_parameterisation.hpp"
+#include "refiner/cell_parameterisation.hpp"
+#include "refiner/detector_parameterisation.hpp"
 #include "gemmi/symmetry.hpp"
 #include "gemmi/unitcell.hpp"
-#include "gradients_calculator.cc"
-#include "orientation_parameterisation.cc"
+#include "refiner/gradients_calculator.hpp"
+#include "refiner/orientation_parameterisation.hpp"
 
 using Eigen::Vector3d;
 using json = nlohmann::json;

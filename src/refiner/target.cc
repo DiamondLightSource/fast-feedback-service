@@ -1,57 +1,11 @@
-#pragma once
-
 #include <cmath>
-#include <dx2/beam.hpp>
-#include <dx2/crystal.hpp>
-#include <dx2/detector.hpp>
-#include <dx2/experiment.hpp>
-#include <dx2/goniometer.hpp>
-#include <dx2/reflection.hpp>
-#include <iostream>
+#include <Eigen/Dense>
 
-#include "beam_parameterisation.cc"
-#include "cell_parameterisation.cc"
-#include "detector_parameterisation.cc"
-#include "gradients_calculator.cc"
-#include "orientation_parameterisation.cc"
+#include "refiner/target.hpp"
 #include "predictor/scan_static_predictor.hpp"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
-using Eigen::Vector3i;
-
-class Target {
-  public:
-    Target(Crystal &crystal,
-           const Goniometer &goniometer,
-           MonochromaticBeam &beam,
-           Panel &panel,
-           ReflectionTable &obs);
-    std::vector<std::vector<double>> gradients() const;
-    std::vector<double> residuals(std::vector<double> x);
-    int nref() const;
-    int nparams() const;
-    CellParameterisation cell_parameterisation() const;
-    OrientationParameterisation orientation_parameterisation() const;
-    DetectorParameterisation detector_parameterisation() const;
-    BeamParameterisation beam_parameterisation() const;
-    std::vector<double> rmsds() const;
-
-  private:
-    Crystal crystal;
-    Goniometer goniometer;
-    MonochromaticBeam beam;
-    Panel &panel_;
-    ReflectionTable &obs;
-    CellParameterisation cellparam;
-    OrientationParameterisation orientationparam;
-    DetectorParameterisation detectorparam;
-    BeamParameterisation beamparam;
-    GradientsCalculator calculator;
-    int n_ref;
-    int n_params;
-    std::vector<double> rmsds_ = {0.0, 0.0, 0.0};
-};
 
 Target::Target(Crystal &crystal,
                const Goniometer &goniometer,
@@ -85,11 +39,11 @@ std::vector<double> Target::rmsds() const {
     return rmsds_;
 }
 
-CellParameterisation Target::cell_parameterisation() const {
+CellParameterisation& Target::cell_parameterisation(){
     return cellparam;
 }
 
-OrientationParameterisation Target::orientation_parameterisation() const {
+OrientationParameterisation& Target::orientation_parameterisation(){
     return orientationparam;
 }
 

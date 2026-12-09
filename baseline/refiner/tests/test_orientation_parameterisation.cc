@@ -6,7 +6,7 @@
 
 #include "gemmi/symmetry.hpp"
 #include "gemmi/unitcell.hpp"
-#include "orientation_parameterisation.cc"
+#include "refiner/orientation_parameterisation.hpp"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;

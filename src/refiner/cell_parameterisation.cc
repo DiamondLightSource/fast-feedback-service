@@ -1,4 +1,4 @@
-#include "cell_parameterisation.hpp"
+#include "refiner/cell_parameterisation.hpp"
 
 double acos_deg(double x) {
     return 180.0 * std::acos(x) / M_PI;
@@ -276,6 +276,8 @@ CellParameterisation::CellParameterisation(const Crystal &crystal)
     }
     compose();
 }
+
+CellParameterisation::~CellParameterisation()=default;
 
 std::vector<double> CellParameterisation::get_params() const {
     return params_;

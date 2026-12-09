@@ -4,7 +4,7 @@
 #include <dx2/crystal.hpp>
 #include <vector>
 
-#include "cell_parameterisation.cc"
+#include "refiner/cell_parameterisation.hpp"
 #include "gemmi/symmetry.hpp"
 #include "gemmi/unitcell.hpp"
 

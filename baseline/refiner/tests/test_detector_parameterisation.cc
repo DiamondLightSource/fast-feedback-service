@@ -6,7 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
-#include "detector_parameterisation.cc"
+#include "refiner/detector_parameterisation.hpp"
 
 using Eigen::Matrix3d;
 using json = nlohmann::json;

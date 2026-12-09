@@ -7,7 +7,7 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 
-#include "beam_parameterisation.cc"
+#include "refiner/beam_parameterisation.hpp"
 
 using Eigen::Vector3d;
 

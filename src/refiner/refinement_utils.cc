@@ -1,9 +1,6 @@
-#pragma once
-#include <Eigen/Dense>
 #include <cmath>
 
-using Eigen::Matrix3d;
-using Eigen::Vector3d;
+#include "refiner/refinement_utils.hpp"
 
 Matrix3d dR_from_axis_and_angle(Vector3d axis_, double angle) {
     axis_.normalize();

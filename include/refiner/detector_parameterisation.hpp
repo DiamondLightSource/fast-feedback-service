@@ -11,12 +11,12 @@ using Eigen::Vector3i;
 class DetectorParameterisation {
   public:
     DetectorParameterisation(const Panel &panel,
-                             bool fix_dist,
-                             bool fix_shift1,
-                             bool fix_shift2,
-                             bool fix_tau1,
-                             bool fix_tau2,
-                             bool fix_tau3);
+                             bool fix_dist=false,
+                             bool fix_shift1=false,
+                             bool fix_shift2=false,
+                             bool fix_tau1=false,
+                             bool fix_tau2=false,
+                             bool fix_tau3=false);
     std::vector<double> get_params() const;
     void set_params(std::vector<double> p);
     Matrix3d get_state() const;
