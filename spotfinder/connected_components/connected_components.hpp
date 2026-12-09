@@ -18,7 +18,7 @@
 
 struct Signal {
     uint32_t x, y;        // Coordinates of the pixel
-    int z;                //Image index within the pass; 0 in 2
+    int z;                // Image index within the pass; 0 in 2D
     uint32_t intensity;   // Pixel intensity, held at the widest pixel type
     size_t linear_index;  // Linear index of the pixel
 };
