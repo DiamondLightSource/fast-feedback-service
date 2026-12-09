@@ -3,7 +3,6 @@ project(spotfinder CXX CUDA)
 find_package(LZ4 REQUIRED)
 find_package(Bitshuffle REQUIRED)
 find_package(CUDAToolkit REQUIRED)
-find_package(Boost REQUIRED COMPONENTS graph)
 
 add_executable(spotfinder
     spotfinder.cc
@@ -24,7 +23,6 @@ target_link_libraries(spotfinder
     LZ4::LZ4
     Bitshuffle::bitshuffle
     CUDA::cudart
-    Boost::graph
     lodepng
     nlohmann_json::nlohmann_json
     spdlog::spdlog
@@ -61,7 +59,6 @@ target_link_libraries(spotfinder32
     LZ4::LZ4
     Bitshuffle::bitshuffle
     CUDA::cudart
-    Boost::graph
     lodepng
     nlohmann_json::nlohmann_json
     spdlog::spdlog

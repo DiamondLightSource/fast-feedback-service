@@ -274,6 +274,7 @@ if (FFS_ENABLE_CUDA)
     target_link_libraries(cuda_parser
         ffs_cli
         argparse
+        fmt::fmt
         CUDA::cudart
     )
 endif()

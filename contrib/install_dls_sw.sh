@@ -19,7 +19,6 @@ if [[ ! -d $DIR/ENV ]]; then
         python=3.12 \
         cmake \
         ninja \
-        boost-cpp \
         benchmark \
         gtest \
         cmake \

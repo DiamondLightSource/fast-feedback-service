@@ -1,5 +1,4 @@
 # What the runtime environment ships; nothing that only builds or tests
-boost-cpp
 fmt
 gemmi
 h5py

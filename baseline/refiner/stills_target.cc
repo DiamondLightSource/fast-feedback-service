@@ -13,8 +13,8 @@
 #include "cell_parameterisation.cc"
 #include "detector_parameterisation.cc"
 #include "orientation_parameterisation.cc"
+#include "predictor/stills_predictor.hpp"
 #include "stills_gradients_calculator.cc"
-#include "stills_predictor.cc"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
