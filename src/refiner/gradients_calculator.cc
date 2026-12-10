@@ -1,33 +1,6 @@
-#include <dx2/crystal.hpp>
-#include <dx2/goniometer.hpp>
-#include <dx2/reflection.hpp>
+#include "refiner/gradients_calculator.hpp"
 
-#include "beam_parameterisation.cc"
-#include "cell_parameterisation.cc"
-#include "detector_parameterisation.cc"
-#include "orientation_parameterisation.cc"
 #include "predictor/scan_static_predictor.hpp"
-
-using Eigen::Matrix3d;
-using Eigen::Vector3d;
-using Eigen::Vector3i;
-
-class GradientsCalculator {
-  public:
-    GradientsCalculator(OrientationParameterisation &uparam,
-                        CellParameterisation &bparam,
-                        const Goniometer &goniometer,
-                        BeamParameterisation &beamparam,
-                        DetectorParameterisation &Dparam);
-    std::vector<std::vector<double>> get_gradients(const ReflectionTable &obs) const;
-
-  private:
-    OrientationParameterisation &uparam;
-    CellParameterisation &bparam;
-    const Goniometer &goniometer;
-    BeamParameterisation &beamparam;
-    DetectorParameterisation &Dparam;
-};
 
 GradientsCalculator::GradientsCalculator(OrientationParameterisation &uparam,
                                          CellParameterisation &bparam,

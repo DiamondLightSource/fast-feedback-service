@@ -1,17 +1,8 @@
-#include <dx2/crystal.hpp>
-#include <dx2/reflection.hpp>
-#include <exception>
-#include <iostream>
+#include "refiner/stills_gradients_calculator.hpp"
 
-#include "beam_parameterisation.cc"
-#include "cell_parameterisation.cc"
-#include "detector_parameterisation.cc"
-#include "orientation_parameterisation.cc"
 #include "predictor/scan_static_predictor.hpp"
 
 using Eigen::Matrix3d;
-using Eigen::Vector3d;
-using Eigen::Vector3i;
 
 struct ReflectionGeometry {
     Vector3d q;
@@ -58,19 +49,6 @@ inline Eigen::Matrix3d dRq_de(double theta,
 /*
 Gradients calculator for refining orientation and cell parameters only.
 */
-
-class StillsGradientsCalculator {
-  public:
-    StillsGradientsCalculator(OrientationParameterisation &uparam,
-                              CellParameterisation &bparam);
-    std::vector<std::vector<double>> get_gradients(const ReflectionTable &obs,
-                                                   const Vector3d &s0,
-                                                   const Panel &panel) const;
-
-  private:
-    OrientationParameterisation &uparam;
-    CellParameterisation &bparam;
-};
 
 StillsGradientsCalculator::StillsGradientsCalculator(
   OrientationParameterisation &uparam,

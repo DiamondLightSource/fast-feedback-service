@@ -286,8 +286,6 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
         delpsi = file["/dials/processing/group_0/delpsical.rad"]
         assert len(ids) == 42
         assert set(ids) == set(range(0, 7))  # i.e. 7 / 20 images were indexed
-        # counts per images:
-        # indexed per image = 4,4,4,5,12,9,4
         expected_indexed_per_image = [4, 4, 4, 5, 12, 9, 4]
         for i, n in enumerate(expected_indexed_per_image):
             assert len(ids[ids == i]) == n

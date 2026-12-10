@@ -1,51 +1,13 @@
-#pragma once
+#include "refiner/stills_target.hpp"
 
+#include <Eigen/Dense>
 #include <cmath>
-#include <dx2/beam.hpp>
-#include <dx2/crystal.hpp>
-#include <dx2/detector.hpp>
-#include <dx2/experiment.hpp>
-#include <dx2/reflection.hpp>
-#include <exception>
-#include <iostream>
 
-#include "beam_parameterisation.cc"
-#include "cell_parameterisation.cc"
-#include "detector_parameterisation.cc"
-#include "orientation_parameterisation.cc"
 #include "predictor/stills_predictor.hpp"
-#include "stills_gradients_calculator.cc"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
-
-class StillsTarget {
-  public:
-    StillsTarget(Crystal &crystal,
-                 const MonochromaticBeam &beam,
-                 const Panel &panel,
-                 ReflectionTable &obs);
-    std::vector<std::vector<double>> gradients() const;
-    std::vector<double> residuals();
-    int nref() const;
-    int nparams() const;
-    void set_parameters(const std::vector<double> &x);
-    CellParameterisation cell_parameterisation() const;
-    OrientationParameterisation orientation_parameterisation() const;
-    std::vector<double> rmsds() const;
-
-  private:
-    const MonochromaticBeam &beam;
-    const Panel &panel_;
-    ReflectionTable &obs;
-    CellParameterisation cellparam;
-    OrientationParameterisation orientationparam;
-    StillsGradientsCalculator calculator;
-    int n_ref;
-    int n_params;
-    std::vector<double> rmsds_ = {0.0, 0.0, 0.0};
-};
 
 StillsTarget::StillsTarget(Crystal &crystal,
                            const MonochromaticBeam &beam,
@@ -73,11 +35,11 @@ std::vector<double> StillsTarget::rmsds() const {
     return rmsds_;
 }
 
-CellParameterisation StillsTarget::cell_parameterisation() const {
+CellParameterisation &StillsTarget::cell_parameterisation() {
     return cellparam;
 }
 
-OrientationParameterisation StillsTarget::orientation_parameterisation() const {
+OrientationParameterisation &StillsTarget::orientation_parameterisation() {
     return orientationparam;
 }
 
