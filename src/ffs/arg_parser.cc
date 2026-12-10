@@ -81,7 +81,7 @@ auto FFSArgumentParser::parse_args(int argc, char **argv) -> FFSArguments {
 
 #ifdef HAS_HDF5
     // Suppress HDF5 error messages unless verbose mode is enabled
-    if (_activated_h5read && !_arguments.verbose) {
+    if (_input_arguments_added && !_arguments.verbose) {
         _hdf5::H5Eset_auto((_hdf5::hid_t)0, NULL, NULL);
     }
 #endif

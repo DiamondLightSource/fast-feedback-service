@@ -1,6 +1,6 @@
-cmake_minimum_required(VERSION 3.20...3.30)
+cmake_minimum_required(VERSION 3.28...3.30)
 # Constraints on minimum version:
-# - h5read: FindHDF5 only creates interface targets on 3.20+
+# - dx2: declares 3.28 itself
 
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules")
 
@@ -197,22 +197,36 @@ set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 set(dx2_SOURCE_DIR "${CMAKE_SOURCE_DIR}/dx2")
 
 if(EXISTS ${dx2_SOURCE_DIR}/CMakeLists.txt)
-    # dx2 declares its library without a type, so it follows
-    # BUILD_SHARED_LIBS. Build it static: it is then absorbed into the
-    # binaries and the extension modules, which leaves the wheel carrying no
-    # shared library of its own and nothing to resolve at runtime. Restored
-    # afterwards so the setting does not reach the fetched dependencies.
-    set(_ffs_build_shared_libs ${BUILD_SHARED_LIBS})
-    set(BUILD_SHARED_LIBS OFF)
+    # dx2 declares its library without a type and, as a subproject, follows
+    # BUILD_SHARED_LIBS here. That is left unset, so dx2 is static: it is
+    # absorbed into the binaries and the extension modules, which leaves the
+    # wheel carrying no shared library of its own and nothing to resolve at
+    # runtime.
+
+    # dx2 compiles bitshuffle into itself, and bitshuffle picks its SIMD
+    # kernels from the compiler's predefined macros: without a flag an
+    # x86-64 build gets SSE2 only. AVX2 is the floor for every x86-64 host
+    # the service runs on. aarch64 has NEON on by default and rejects the
+    # flag, so it is left empty there.
+    if(NOT DEFINED DX2_BITSHUFFLE_SIMD_FLAGS)
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+            set(DX2_BITSHUFFLE_SIMD_FLAGS "-mavx2" CACHE STRING
+                "Extra compile flags for the bitshuffle core built into dx2")
+        endif()
+    endif()
+
+    # dx2 builds its tests only when it is the top-level project. They
+    # run here as well because this build differs from the one dx2 tests
+    # itself: static, with AVX2 bitshuffle kernels and this environment's
+    # HDF5 and LZ4.
+    set(DX2_BUILD_TESTS ON)
+
     add_subdirectory(${dx2_SOURCE_DIR})
-    set(BUILD_SHARED_LIBS ${_ffs_build_shared_libs})
-    unset(_ffs_build_shared_libs)
     message(STATUS "Found dx2: ${dx2_SOURCE_DIR}")
 else()
     message(FATAL_ERROR "dx2 submodule not found. Please run 'git submodule update --init --recursive'.")
 endif()
 
-include_directories(${dx2_SOURCE_DIR}/include)
 
 
 # Create an interface library for compile definitions
@@ -243,6 +257,18 @@ target_link_libraries(ffs_common PUBLIC
     compile_options
     spdlog::spdlog
     fmt::fmt
+)
+
+# Reading images and their metadata through dx2, shared by the GPU programs
+add_library(ffs_image STATIC
+    src/ffs/cbf_image_source.cc
+    src/ffs/frame_reader.cc
+    src/ffs/image_metadata.cc
+    src/ffs/shm_image_source.cc
+)
+target_link_libraries(ffs_image
+    PUBLIC ffs_common dx2::dx2
+    PRIVATE nlohmann_json::nlohmann_json
 )
 
 # Argument parsing and the startup banner, shared by the programs only
@@ -281,7 +307,6 @@ endif()
 
 enable_testing()
 
-add_subdirectory(h5read)
 add_subdirectory(baseline)
 if(FFS_ENABLE_CUDA)
     add_subdirectory(spotfinder)

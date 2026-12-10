@@ -34,24 +34,9 @@ namespace cg = cooperative_groups;
  *                           | image: P x pixel_t ]
  *
  * The kernels find each tile's offset from blockDim at run time, and the host
- * sizes the allocation from the block shape. These check that the two agree
- * at the configured shape.
- */
-static_assert(shared_tile_pixels(THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS)
-                  * (sizeof(uint8_t) + sizeof(pixel_t))
-                == shared_tile_buffer_bytes<pixel_t, uint8_t>(THRESHOLD_BLOCK_X,
-                                                              THRESHOLD_BLOCK_Y,
-                                                              KERNEL_RADIUS),
-              "The first pass partitions a different buffer than the launch asks for");
-static_assert(
-  shared_tile_pixels(THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS_EXTENDED)
-      * (2 * sizeof(uint8_t) + sizeof(pixel_t))
-    == shared_tile_buffer_bytes<pixel_t, uint8_t, uint8_t>(THRESHOLD_BLOCK_X,
-                                                           THRESHOLD_BLOCK_Y,
-                                                           KERNEL_RADIUS_EXTENDED),
-  "The second pass partitions a different buffer than the launch asks for");
-
-/*
+ * sizes the allocation from the block shape. Each kernel asserts that the two
+ * agree at the configured shape, for the pixel type it is instantiated with.
+ *
  * The image tile is read through a pixel_t pointer at byte offset P in the
  * first pass and 2P in the second, so that offset must be a multiple of
  * alignof(pixel_t). At 32x16, P = 38 x 22 = 836 = 4 x 209 in the first pass
@@ -59,15 +44,6 @@ static_assert(
  * pixel. A 32x15 block would put the first pass image at 38 x 21 = 798, and
  * every load from it would be misaligned.
  */
-static_assert(shared_tile_pixels(THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS)
-                  * sizeof(uint8_t) % alignof(pixel_t)
-                == 0,
-              "The first pass image tile would be misaligned");
-static_assert(
-  2 * shared_tile_pixels(THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS_EXTENDED)
-      * sizeof(uint8_t) % alignof(pixel_t)
-    == 0,
-  "The second pass image tile would be misaligned");
 
 #pragma region Global constants
 /*
@@ -101,6 +77,7 @@ extern __constant__ KernelConstants kernel_constants;
  * @param kernel_radius One-direction width of the window.
  * @return The reduced moments, with n counting the valid pixels found.
  */
+template <typename pixel_t>
 __device__ DispersionMoments calculate_dispersion_moments(PitchedArray2D<pixel_t> image,
                                                           PitchedArray2D<uint8_t> mask,
                                                           pixel_t this_pixel,
@@ -156,10 +133,23 @@ __device__ DispersionMoments calculate_dispersion_moments(PitchedArray2D<pixel_t
  *                       threshold as well as the background one; the extended
  *                       algorithm leaves that to its second pass.
  */
-__device__ inline void dispersion_pass(pixel_t __restrict__ *image_ptr,
-                                       uint8_t __restrict__ *mask_ptr,
-                                       uint8_t __restrict__ *result_mask_ptr,
+template <typename pixel_t>
+__device__ inline void dispersion_pass(pixel_t *__restrict__ image_ptr,
+                                       uint8_t *__restrict__ mask_ptr,
+                                       uint8_t *__restrict__ result_mask_ptr,
                                        bool require_signal) {
+    static_assert(
+      shared_tile_pixels(THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS)
+          * (sizeof(uint8_t) + sizeof(pixel_t))
+        == shared_tile_buffer_bytes<pixel_t, uint8_t>(
+          THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS),
+      "The first pass partitions a different buffer than the launch asks for");
+    static_assert(
+      shared_tile_pixels(THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS)
+          * sizeof(uint8_t) % alignof(pixel_t)
+        == 0,
+      "The first pass image tile would be misaligned");
+
     // Create pitched arrays for data access
     PitchedArray2D<pixel_t> image(image_ptr, &kernel_constants.image_pitch);
     PitchedArray2D<uint8_t> mask(mask_ptr, &kernel_constants.mask_pitch);
@@ -246,18 +236,20 @@ __device__ inline void dispersion_pass(pixel_t __restrict__ *image_ptr,
 /**
  * @brief Kernel for computing the basic threshold based on variance and mean.
  */
-__global__ void dispersion(pixel_t __restrict__ *image_ptr,
-                           uint8_t __restrict__ *mask_ptr,
-                           uint8_t __restrict__ *result_mask_ptr) {
+template <typename pixel_t>
+__global__ void dispersion(pixel_t *__restrict__ image_ptr,
+                           uint8_t *__restrict__ mask_ptr,
+                           uint8_t *__restrict__ result_mask_ptr) {
     dispersion_pass(image_ptr, mask_ptr, result_mask_ptr, true);
 }
 
 /**
  * @brief Kernel for the first pass of the extended dispersion threshold.
  */
-__global__ void dispersion_extended_first_pass(pixel_t __restrict__ *image_ptr,
-                                               uint8_t __restrict__ *mask_ptr,
-                                               uint8_t __restrict__ *result_mask_ptr) {
+template <typename pixel_t>
+__global__ void dispersion_extended_first_pass(pixel_t *__restrict__ image_ptr,
+                                               uint8_t *__restrict__ mask_ptr,
+                                               uint8_t *__restrict__ result_mask_ptr) {
     dispersion_pass(image_ptr, mask_ptr, result_mask_ptr, false);
 }
 
@@ -273,12 +265,26 @@ __global__ void dispersion_extended_first_pass(pixel_t __restrict__ *image_ptr,
  * @param result_mask_ptr Pointer to the output mask where results are stored.
  * @param dispersion_mask_pitch The pitch of the dispersion mask, in elements.
  */
+template <typename pixel_t>
 __global__ void dispersion_extended_second_pass(
-  pixel_t __restrict__ *image_ptr,
-  uint8_t __restrict__ *mask_ptr,
-  uint8_t __restrict__ *dispersion_mask_ptr,
-  uint8_t __restrict__ *result_mask_ptr,
+  pixel_t *__restrict__ image_ptr,
+  uint8_t *__restrict__ mask_ptr,
+  uint8_t *__restrict__ dispersion_mask_ptr,
+  uint8_t *__restrict__ result_mask_ptr,
   size_t dispersion_mask_pitch) {
+    static_assert(
+      shared_tile_pixels(THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS_EXTENDED)
+          * (2 * sizeof(uint8_t) + sizeof(pixel_t))
+        == shared_tile_buffer_bytes<pixel_t, uint8_t, uint8_t>(
+          THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS_EXTENDED),
+      "The second pass partitions a different buffer than the launch asks for");
+    static_assert(2
+                      * shared_tile_pixels(
+                        THRESHOLD_BLOCK_X, THRESHOLD_BLOCK_Y, KERNEL_RADIUS_EXTENDED)
+                      * sizeof(uint8_t) % alignof(pixel_t)
+                    == 0,
+                  "The second pass image tile would be misaligned");
+
     // Create pitched arrays for data access
     PitchedArray2D<pixel_t> image(image_ptr, &kernel_constants.image_pitch);
     PitchedArray2D<uint8_t> mask(mask_ptr, &kernel_constants.mask_pitch);
@@ -399,3 +405,33 @@ __global__ void dispersion_extended_second_pass(
     }
 }
 #pragma endregion
+
+#pragma region Pixel type instantiations
+// The pixel types the launch wrappers in spotfinder.cu can ask for
+template __global__ void dispersion<uint16_t>(uint16_t *__restrict__,
+                                              uint8_t *__restrict__,
+                                              uint8_t *__restrict__);
+template __global__ void dispersion<uint32_t>(uint32_t *__restrict__,
+                                              uint8_t *__restrict__,
+                                              uint8_t *__restrict__);
+template __global__ void dispersion_extended_first_pass<uint16_t>(
+  uint16_t *__restrict__,
+  uint8_t *__restrict__,
+  uint8_t *__restrict__);
+template __global__ void dispersion_extended_first_pass<uint32_t>(
+  uint32_t *__restrict__,
+  uint8_t *__restrict__,
+  uint8_t *__restrict__);
+template __global__ void dispersion_extended_second_pass<uint16_t>(
+  uint16_t *__restrict__,
+  uint8_t *__restrict__,
+  uint8_t *__restrict__,
+  uint8_t *__restrict__,
+  size_t);
+template __global__ void dispersion_extended_second_pass<uint32_t>(
+  uint32_t *__restrict__,
+  uint8_t *__restrict__,
+  uint8_t *__restrict__,
+  uint8_t *__restrict__,
+  size_t);
+#pragma endregion Pixel type instantiations

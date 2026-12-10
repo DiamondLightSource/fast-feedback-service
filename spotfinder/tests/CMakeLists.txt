@@ -9,8 +9,7 @@ target_include_directories(test_connected_components PRIVATE
 )
 target_link_libraries(test_connected_components PRIVATE
     ffs_common
-    dx2
-    h5read
+    dx2::dx2
     GTest::gtest_main
     Eigen3::Eigen
     spdlog::spdlog

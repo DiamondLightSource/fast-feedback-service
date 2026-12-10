@@ -13,7 +13,7 @@ target_include_directories(ssx_integrator PUBLIC
 )
 
 target_link_libraries(ssx_integrator PUBLIC
-    dx2
+    dx2::dx2
     Eigen3::Eigen
     nlohmann_json::nlohmann_json
     spdlog::spdlog

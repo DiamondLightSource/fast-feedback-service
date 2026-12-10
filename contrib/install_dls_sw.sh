@@ -26,8 +26,7 @@ if [[ ! -d $DIR/ENV ]]; then
         hdf5-external-filter-plugins \
         c-compiler \
         cxx-compiler \
-        "gxx=12" \
-        bitshuffle
+        "gxx=12"
     )
 fi
 

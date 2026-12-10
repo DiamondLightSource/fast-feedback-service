@@ -199,7 +199,7 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
     assert imported_expt.exists()
 
     # First do spotfinding
-    spotfinder_path: str | Path | None = os.getenv("SPOTFINDER_32BIT")
+    spotfinder_path: str | Path | None = os.getenv("SPOTFINDER")
     ssx_index = Path(os.getenv("FFS_ROOT_DIR")) / "src" / "ffs" / "ssx_index.py"
     integrator_path: str | Path | None = os.getenv("SSX_INTEGRATOR")
 

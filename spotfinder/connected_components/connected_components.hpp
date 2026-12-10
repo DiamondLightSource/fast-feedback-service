@@ -15,12 +15,11 @@
 #include "cuda_common.hpp"
 #include "disjoint_sets.hpp"
 #include "ffs_logger.hpp"
-#include "h5read.h"
 
 struct Signal {
     uint32_t x, y;        // Coordinates of the pixel
     int z;                // Image index within the pass; 0 in 2D
-    pixel_t intensity;    // Pixel intensity
+    uint32_t intensity;   // Pixel intensity, held at the widest pixel type
     size_t linear_index;  // Linear index of the pixel
 };
 
@@ -106,11 +105,17 @@ class Reflection3D {
         return com_cache_;
     }
 
-    int total_intensity() const {
+    /**
+     * @brief The sum of the reflection's pixel counts, in PHOTONS.
+     *
+     * Summed in double, as intensity.sum.value is in DIALS; the sum of
+     * 32-bit counts does not fit a 32-bit integer.
+     */
+    double total_intensity() const {
         if (com_cached_) {
             return total_intensity_cache_;
         }
-        int total_intensity = 0;
+        double total_intensity = 0;
         for (const auto &signal : signals_) {
             total_intensity += signal.intensity;
         }
@@ -277,7 +282,7 @@ class Reflection3D {
     // com cache for lazy evaluation
     mutable bool com_cached_;
     mutable std::tuple<float, float, float> com_cache_;
-    mutable int total_intensity_cache_;
+    mutable double total_intensity_cache_;
 
     /**
      * @brief Determines if the first signal
@@ -347,11 +352,53 @@ std::tuple<int, int> filter_reflections(std::vector<Reflection3D> &reflections,
  */
 class ConnectedComponents {
   public:
+    /**
+     * @tparam pixel_t The image's pixel type. Each strong pixel's count is
+     *                 copied into a Signal, so the type must convert to
+     *                 uint32_t without narrowing.
+     */
+    template <typename pixel_t>
     ConnectedComponents(const uint8_t *result_image,
                         const pixel_t *original_image,
                         const uint32_t width,
                         const uint32_t height,
-                        const uint min_spot_size);
+                        const uint min_spot_size)
+        : num_strong_pixels(0), num_strong_pixels_filtered(0) {
+        const size_t num_pixels = static_cast<size_t>(width) * height;
+
+        // Count the strong pixels first, so the signals and the forest are
+        // allocated once at their final size. Each image's slice is kept for
+        // the whole sweep in rotation data, so growth slack would last too.
+        num_strong_pixels = std::count_if(
+          result_image, result_image + num_pixels, [](uint8_t m) { return m != 0; });
+        signals.reserve(num_strong_pixels);
+        sets = DisjointSets(num_strong_pixels);
+
+        // One raster scan collects the signals and joins each to its left and
+        // upper strong neighbours. above[x] is the element index of the strong
+        // pixel last seen in column x, read only when the pixel above is strong.
+        std::vector<uint32_t> above(width);
+        uint32_t element = 0;
+
+        // Construct signals
+        size_t k = 0;  // Linear index for the image
+        for (uint32_t y = 0; y < height; ++y) {
+            for (uint32_t x = 0; x < width; ++x, ++k) {
+                if (!result_image[k]) continue;
+                signals.push_back({x, y, 0, original_image[k], k});
+                if (x > 0 && result_image[k - 1]) {
+                    sets.join(element, element - 1);
+                }
+                if (y > 0 && result_image[k - width]) {
+                    sets.join(element, above[x]);
+                }
+                above[x] = element++;
+            }
+        }
+
+        // Generate bounding boxes
+        generate_boxes(width, height, min_spot_size);
+    }
 
     uint get_num_strong_pixels() const {
         return num_strong_pixels;

@@ -29,7 +29,7 @@
 namespace {
 
 /// Build a single-frame signal (z = 0) at integer pixel (x, y).
-Signal make_signal(uint32_t x, uint32_t y, pixel_t intensity) {
+Signal make_signal(uint32_t x, uint32_t y, uint32_t intensity) {
     return Signal{x, y, 0, intensity, 0};
 }
 
@@ -106,7 +106,7 @@ TEST(ConnectedComponents2D, RowEndDoesNotJoinNextRowStart) {
         0, 0, 0, 0,
     };
     // clang-format on
-    std::vector<pixel_t> image(width * height, 1);
+    std::vector<uint8_t> image(width * height, 1);
 
     ConnectedComponents components(mask, image.data(), width, height, 0);
     const auto &boxes = components.get_boxes();
@@ -129,8 +129,8 @@ struct ExpectedSpot {
 
 /// Intensity of the pixel at z-major index k, varied so that spots of the
 /// same size do not have the same total.
-pixel_t intensity_at(size_t k) {
-    return static_cast<pixel_t>(k % 7 + 1);
+uint32_t intensity_at(size_t k) {
+    return static_cast<uint32_t>(k % 7 + 1);
 }
 
 /// The spots a drawn stack must produce, in order.
@@ -177,7 +177,7 @@ void expect_same_spots(const std::vector<Reflection3D> &spots,
 }
 
 /// Spots from the rotation path: one 2D slice per frame, then the 3D pass.
-SpotList spots_3d(const DrawnStack &stack, const std::vector<pixel_t> &image) {
+SpotList spots_3d(const DrawnStack &stack, const std::vector<uint32_t> &image) {
     const size_t frame = static_cast<size_t>(stack.width) * stack.height;
     std::vector<std::unique_ptr<ConnectedComponents>> slices;
     for (uint32_t z = 0; z < stack.depth; ++z) {
@@ -191,8 +191,8 @@ SpotList spots_3d(const DrawnStack &stack, const std::vector<pixel_t> &image) {
     return ConnectedComponents::find_3d_components(std::move(slices), 0, 0);
 }
 
-std::vector<pixel_t> image_for(const DrawnStack &stack) {
-    std::vector<pixel_t> image(stack.mask.size());
+std::vector<uint32_t> image_for(const DrawnStack &stack) {
+    std::vector<uint32_t> image(stack.mask.size());
     for (size_t k = 0; k < image.size(); ++k) {
         image[k] = intensity_at(k);
     }
@@ -213,7 +213,7 @@ class DrawnSpots3D : public ::testing::TestWithParam<Drawing> {};
 // the drawn order.
 TEST_P(DrawnSpots2D, StillsPathMatchesDrawing) {
     DrawnStack stack = read_drawing(GetParam());
-    std::vector<pixel_t> image = image_for(stack);
+    std::vector<uint32_t> image = image_for(stack);
 
     ConnectedComponents components(
       stack.mask.data(), image.data(), stack.width, stack.height, 0);

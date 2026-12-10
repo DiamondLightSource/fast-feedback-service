@@ -433,7 +433,7 @@ def test_dispersion_extended_32bit(dials_data, tmp_path):
     """
     An extended test to test the spotfinder on 32bit image data.
     """
-    spotfinder_path: str | Path | None = os.getenv("SPOTFINDER_32BIT")
+    spotfinder_path: str | Path | None = os.getenv("SPOTFINDER")
     assert spotfinder_path
     d = dials_data("lysozyme_ssx_25keV")
     proc = subprocess.run(
@@ -507,8 +507,8 @@ CBF_STRONG_PIXELS_DISPERSION_EXTENDED = [636, 466, 1452, 330, 326]
 
 
 def _run_spotfinder_pipe(args: list, cwd: Path) -> list[dict]:
-    """Run the 32-bit spotfinder, returning the per-image JSON output"""
-    spotfinder_path = os.getenv("SPOTFINDER_32BIT")
+    """Run the spotfinder, returning the per-image JSON output"""
+    spotfinder_path = os.getenv("SPOTFINDER")
     assert spotfinder_path
     read_fd, write_fd = os.pipe()
     proc = subprocess.run(
@@ -564,11 +564,73 @@ def test_cbf_template(dials_data, tmp_path):
     assert strong == dict(enumerate(CBF_STRONG_PIXELS_DISPERSION_EXTENDED[1:]))
 
 
-def test_cbf_16bit_spotfinder_requests_32bit(dials_data, tmp_path):
-    spotfinder_path = os.getenv("SPOTFINDER")
-    assert spotfinder_path
-    d = dials_data("cunir_serial")
-    proc = subprocess.run(
-        [spotfinder_path, d / "merlin0047_17000.cbf"], capture_output=True, cwd=tmp_path
+def _write_shm_stream(nexus: Path, stream: Path, num_images: int) -> None:
+    """
+    Write the first images of a NeXus file as a shared memory stream directory
+
+    The layout is the one the detector stream is dumped in: `start_1` is the JSON
+    header, `start_5` the pixel mask as raw 32-bit integers, and `image_NNNNNN_2`
+    each frame's compressed chunk exactly as the file stores it. The spotfinder
+    only checks that `start_4` exists.
+    """
+    stream.mkdir()
+    with h5py.File(nexus, "r") as f:
+        detector = f["/entry/instrument/detector"]
+        frames = f["/entry/data/data_000001"]
+        omega = f["/entry/sample/sample_omega/omega"]
+        header = {
+            "nimages": num_images,
+            "ntrigger": 1,
+            "y_pixels_in_detector": frames.shape[1],
+            "x_pixels_in_detector": frames.shape[2],
+            "bit_depth_image": frames.dtype.itemsize * 8,
+            "countrate_correction_count_cutoff": int(detector["saturation_value"][()]),
+            "wavelength": float(f["/entry/instrument/beam/incident_wavelength"][()]),
+            # The stream gives the distance in millimetres; NeXus in metres
+            "detector_distance": float(detector["distance"][()]) * 1000,
+            "x_pixel_size": float(detector["x_pixel_size"][()]),
+            "y_pixel_size": float(detector["y_pixel_size"][()]),
+            "beam_center_x": float(detector["beam_center_x"][()]),
+            "beam_center_y": float(detector["beam_center_y"][()]),
+            "omega_start": float(omega[0]),
+            "omega_increment": float(omega[1] - omega[0]),
+        }
+        (stream / "start_1").write_text(json.dumps(header))
+        (stream / "start_4").touch()
+        detector["pixel_mask"][()].astype("<i4").tofile(stream / "start_5")
+        for image in range(num_images):
+            _filter_mask, chunk = frames.id.read_direct_chunk((image, 0, 0))
+            (stream / f"image_{image:06d}_2").write_bytes(chunk)
+
+
+def test_a_shared_memory_stream_gives_the_same_spots_as_its_nexus_file(
+    dials_data, tmp_path
+):
+    """
+    The shared memory reader has no captured stream to test against, so one is
+    written from a NeXus file's own chunks and metadata. The same frames read
+    either way must find the same strong pixels and spots, which pins the stream
+    reader's header parsing, mask and decompression to the NeXus reader's.
+    """
+    num_images = 5
+    nexus = dials_data("thaumatin_i03_rotation") / "thau_2_1.nxs"
+    stream = tmp_path / "stream"
+    _write_shm_stream(nexus, stream, num_images)
+
+    args = ["--images", str(num_images), "--threads", "4", "--dmin", "4"]
+    from_nexus = _run_spotfinder_pipe([nexus, *args], tmp_path)
+    from_stream = _run_spotfinder_pipe([stream, *args], tmp_path)
+
+    def per_image(output: list[dict]) -> dict[int, tuple[int, int]]:
+        return {
+            x["file-number"]: (x["num_strong_pixels"], x["n_spots_total"])
+            for x in output
+        }
+
+    assert len(from_stream) == num_images, "The stream run did not report every image"
+    assert per_image(from_stream) == per_image(from_nexus), (
+        "Strong pixels and spot counts differ between the stream and its NeXus file"
     )
-    assert proc.returncode == 32
+    assert all(strong > 0 for strong, _spots in per_image(from_nexus).values()), (
+        "The NeXus run found no strong pixels, so the comparison shows nothing"
+    )

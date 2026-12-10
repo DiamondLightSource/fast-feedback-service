@@ -58,7 +58,7 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: ${{ env.DIALS_DATA }}
-          key: dials-data-${{ runner.os }}-${{ hashFiles('h5read/tests/CMakeLists.txt') }}
+          key: dials-data-${{ runner.os }}-${{ hashFiles('.github/workflows/tests.yml') }}
       - name: Download test datasets
         run: dials.data get -q thaumatin_i03_rotation > /dev/null
       - name: Build

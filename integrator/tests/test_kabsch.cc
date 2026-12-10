@@ -51,7 +51,8 @@
 #include <dx2/experiment.hpp>
 #include <dx2/experiment_list.hpp>
 #include <dx2/goniometer.hpp>
-#include <dx2/h5/h5read_processed.hpp>
+#include <dx2/h5/h5read.hpp>
+#include <dx2/image/h5_image_source.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -63,7 +64,7 @@
 #include <vector>
 
 #include "cuda_common.hpp"
-#include "h5read.h"
+#include "image_metadata.hpp"
 #include "integrator.cuh"
 #include "integrator/background.cuh"
 #include "integrator/background.hpp"
@@ -263,10 +264,14 @@ class KabschTransformTest : public ::testing::Test {
     void RunIntensitySumComparison(FGAlgorithm algo);
     // Saturated-image check that the accumulator holds the largest sum the
     // pixel type can produce.
+    template <typename pixel_t>
     void RunForegroundSumSaturation(FGAlgorithm algo);
 };
 
 void KabschTransformTest::RunPixelCountComparison(FGAlgorithm algo) {
+    // The image is blank, so the classification is the same at any pixel type
+    using pixel_t = uint16_t;
+
 #pragma region Load inputs
     auto refl_file = data_dir / "integrated_1_10.refl";
     auto expt_file = data_dir / "indexed_1_10.expt";
@@ -321,7 +326,7 @@ void KabschTransformTest::RunPixelCountComparison(FGAlgorithm algo) {
     d_bboxes.assign(bboxes.data());
 
     // Per-reflection accumulators (sums are unchecked; image is zero)
-    DeviceBuffer<accumulator_t> d_fg_sum(num_reflections);
+    DeviceBuffer<accumulator_for<pixel_t>> d_fg_sum(num_reflections);
     DeviceBuffer<uint32_t> d_fg_count(num_reflections);
     // Background histogram (one bin per integer value) + overflow tail. The
     // background pixel count is recovered by summing these on the host.
@@ -333,7 +338,8 @@ void KabschTransformTest::RunPixelCountComparison(FGAlgorithm algo) {
     DeviceBuffer<unsigned long long> d_intensity_times_x(num_reflections);
     DeviceBuffer<unsigned long long> d_intensity_times_y(num_reflections);
     DeviceBuffer<unsigned long long> d_intensity_times_z(num_reflections);
-    cuda_check(cudaMemset(d_fg_sum.data(), 0, num_reflections * sizeof(accumulator_t)));
+    cuda_check(cudaMemset(
+      d_fg_sum.data(), 0, num_reflections * sizeof(accumulator_for<pixel_t>)));
     cuda_check(cudaMemset(d_fg_count.data(), 0, num_reflections * sizeof(uint32_t)));
     cuda_check(cudaMemset(d_bg_spill.data(), 0, num_reflections * sizeof(uint32_t)));
     cuda_check(cudaMemset(
@@ -560,6 +566,9 @@ TEST_F(KabschTransformTest, ForegroundBackgroundPixelCountsEllipsoid) {
  * needed here.
  */
 void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
+    // The reference frames are 16-bit
+    using pixel_t = uint16_t;
+
 #pragma region Load inputs
     auto refl_file = data_dir / "integrated_1_10.refl";
     auto expt_file = data_dir / "indexed_1_10.expt";
@@ -576,9 +585,12 @@ void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
     // Open the real image file referenced by the experiment.
     ASSERT_TRUE(fs::exists(in.image_template))
       << "Image file referenced by expt not found: " << in.image_template;
-    H5Read reader(in.image_template);
-    int num_images = static_cast<int>(reader.get_number_of_images());
-    auto shape = reader.image_shape();  // {slow, fast}
+    dx2::H5ImageSource source(in.image_template);
+    ASSERT_EQ(source.pixel_type(), dx2::PixelType::UInt16)
+      << "The reference frames are expected to be 16-bit";
+    const ImageMetadata metadata = read_nexus_metadata(source);
+    int num_images = static_cast<int>(source.num_frames());
+    auto shape = source.shape();  // {slow, fast}
     ASSERT_EQ(shape[1], width) << "Image fast dimension disagrees with detector";
     ASSERT_EQ(shape[0], height) << "Image slow dimension disagrees with detector";
 #pragma endregion Load inputs
@@ -596,14 +608,15 @@ void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
     d_bboxes.assign(in.bboxes.data());
 
     // Per-reflection accumulators (zeroed; the kernel atomically adds into them).
-    DeviceBuffer<accumulator_t> d_fg_sum(num_reflections);
+    DeviceBuffer<accumulator_for<pixel_t>> d_fg_sum(num_reflections);
     DeviceBuffer<uint32_t> d_fg_count(num_reflections);
     TestBackgroundPool bg_pool(num_reflections);
     DeviceBuffer<uint32_t> d_bg_spill(num_reflections);
     DeviceBuffer<unsigned long long> d_itx(num_reflections);
     DeviceBuffer<unsigned long long> d_ity(num_reflections);
     DeviceBuffer<unsigned long long> d_itz(num_reflections);
-    cuda_check(cudaMemset(d_fg_sum.data(), 0, num_reflections * sizeof(accumulator_t)));
+    cuda_check(cudaMemset(
+      d_fg_sum.data(), 0, num_reflections * sizeof(accumulator_for<pixel_t>)));
     cuda_check(cudaMemset(d_fg_count.data(), 0, num_reflections * sizeof(uint32_t)));
     cuda_check(cudaMemset(d_bg_spill.data(), 0, num_reflections * sizeof(uint32_t)));
     cuda_check(
@@ -615,8 +628,8 @@ void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
 
     // Real detector mask (non-zero = valid); all-valid fallback if absent.
     std::vector<uint8_t> h_mask(static_cast<size_t>(width) * height, 1);
-    if (auto mask_opt = reader.get_mask()) {
-        std::copy(mask_opt->begin(), mask_opt->end(), h_mask.begin());
+    if (metadata.mask) {
+        std::copy(metadata.mask->begin(), metadata.mask->end(), h_mask.begin());
     }
     DeviceBuffer<uint8_t> d_mask(static_cast<size_t>(width) * height);
     d_mask.assign(h_mask.data());
@@ -648,12 +661,13 @@ void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
         }
         if (refl_indices_this_image.empty()) continue;
 
-        // is_image_available() lazily opens the frame's dataset handle (via the
-        // raw-chunk path); get_image_into() relies on it already being open, so
-        // this call is required before reading, as the baseline/integrator do.
-        ASSERT_TRUE(reader.is_image_available(static_cast<size_t>(image_num)))
+        ASSERT_TRUE(source.frame_available(static_cast<size_t>(image_num)))
           << "Image frame " << image_num << " not available in " << in.image_template;
-        reader.get_image_into(static_cast<size_t>(image_num), host_image.data());
+        source.read_frame_into(
+          static_cast<size_t>(image_num),
+          dx2::FrameView{std::as_writable_bytes(std::span{host_image}),
+                         dx2::PixelType::UInt16,
+                         shape});
         cuda_check(cudaMemcpy2D(d_image.get(),
                                 d_image.pitch_bytes(),
                                 host_image.data(),
@@ -704,7 +718,7 @@ void KabschTransformTest::RunIntensitySumComparison(FGAlgorithm algo) {
 #pragma endregion Dispatch
 
 #pragma region Reduce background
-    std::vector<accumulator_t> h_fg_sum(num_reflections);
+    std::vector<accumulator_for<pixel_t>> h_fg_sum(num_reflections);
     std::vector<uint32_t> h_fg_count(num_reflections);
     std::vector<uint32_t> h_bg_count =
       background_counts(bg_pool, d_bg_spill, num_reflections);
@@ -879,6 +893,7 @@ TEST_F(KabschTransformTest, IntensitySumEllipsoid) {
     RunIntensitySumComparison(FGAlgorithm::Ellipsoid);
 }
 
+template <typename pixel_t>
 void KabschTransformTest::RunForegroundSumSaturation(FGAlgorithm algo) {
 #pragma region Load inputs
     // Only the geometry and predictions are needed; the expected sum comes
@@ -896,7 +911,7 @@ void KabschTransformTest::RunForegroundSumSaturation(FGAlgorithm algo) {
 
 #pragma region Allocate buffers
     // Every pixel at the ceiling of the pixel type: an all-ones byte fill is
-    // the maximum at either compiled width.
+    // the maximum at either width.
     auto d_image = PitchedMalloc<pixel_t>(width, height);
     cuda_check(cudaMemset2D(
       d_image.get(), d_image.pitch_bytes(), 0xFF, width * sizeof(pixel_t), height));
@@ -913,14 +928,15 @@ void KabschTransformTest::RunForegroundSumSaturation(FGAlgorithm algo) {
     // The foreground sum and count are the outputs under test. The remaining
     // accumulators are written unconditionally by the kernel and need valid
     // device memory, but a saturated image gives their contents no meaning.
-    DeviceBuffer<accumulator_t> d_fg_sum(num_reflections);
+    DeviceBuffer<accumulator_for<pixel_t>> d_fg_sum(num_reflections);
     DeviceBuffer<uint32_t> d_fg_count(num_reflections);
     TestBackgroundPool bg_pool(num_reflections);
     DeviceBuffer<uint32_t> d_bg_spill(num_reflections);
     DeviceBuffer<unsigned long long> d_intensity_times_x(num_reflections);
     DeviceBuffer<unsigned long long> d_intensity_times_y(num_reflections);
     DeviceBuffer<unsigned long long> d_intensity_times_z(num_reflections);
-    cuda_check(cudaMemset(d_fg_sum.data(), 0, num_reflections * sizeof(accumulator_t)));
+    cuda_check(cudaMemset(
+      d_fg_sum.data(), 0, num_reflections * sizeof(accumulator_for<pixel_t>)));
     cuda_check(cudaMemset(d_fg_count.data(), 0, num_reflections * sizeof(uint32_t)));
     cuda_check(cudaMemset(d_bg_spill.data(), 0, num_reflections * sizeof(uint32_t)));
     cuda_check(cudaMemset(
@@ -1005,7 +1021,7 @@ void KabschTransformTest::RunForegroundSumSaturation(FGAlgorithm algo) {
 #pragma endregion Dispatch
 
 #pragma region Assertions
-    std::vector<accumulator_t> h_fg_sum(num_reflections);
+    std::vector<accumulator_for<pixel_t>> h_fg_sum(num_reflections);
     std::vector<uint32_t> h_fg_count(num_reflections);
     std::vector<uint8_t> h_success(num_reflections);
     d_fg_sum.extract(h_fg_sum.data());
@@ -1029,8 +1045,8 @@ void KabschTransformTest::RunForegroundSumSaturation(FGAlgorithm algo) {
           << ceiling << " to " << static_cast<unsigned long long>(h_fg_sum[i])
           << " rather than " << expected
           << "; the accumulator is too narrow for the pixel type ("
-          << sizeof(accumulator_t) * 8 << "-bit accumulator, " << sizeof(pixel_t) * 8
-          << "-bit pixels)";
+          << sizeof(accumulator_for<pixel_t>) * 8 << "-bit accumulator, "
+          << sizeof(pixel_t) * 8 << "-bit pixels)";
     }
 
     // Without a reflection to measure the test would pass vacuously.
@@ -1040,10 +1056,32 @@ void KabschTransformTest::RunForegroundSumSaturation(FGAlgorithm algo) {
 #pragma endregion Assertions
 }
 
-TEST_F(KabschTransformTest, ForegroundSumSaturationDials) {
-    RunForegroundSumSaturation(FGAlgorithm::Dials);
+/**
+ * @brief The fixture at each pixel type the kernels are instantiated for.
+ */
+template <typename pixel_t>
+class KabschPixelTypeTest : public KabschTransformTest {};
+
+/// Names each instantiation by its width, so a failure reads as 16bit or 32bit
+struct PixelTypeNames {
+    template <typename pixel_t>
+    static std::string GetName(int) {
+        return std::to_string(sizeof(pixel_t) * 8) + "bit";
+    }
+};
+
+using PixelTypes = ::testing::Types<uint16_t, uint32_t>;
+TYPED_TEST_SUITE(KabschPixelTypeTest, PixelTypes, PixelTypeNames);
+
+// A saturated image through the DIALS foreground model: the accumulator must
+// hold the ceiling of the pixel type times the foreground count, which a
+// 32-bit accumulator cannot for 32-bit pixels.
+TYPED_TEST(KabschPixelTypeTest, ForegroundSumSaturationDials) {
+    this->template RunForegroundSumSaturation<TypeParam>(FGAlgorithm::Dials);
 }
 
-TEST_F(KabschTransformTest, ForegroundSumSaturationEllipsoid) {
-    RunForegroundSumSaturation(FGAlgorithm::Ellipsoid);
+// The same check through the ellipsoid foreground model, which reaches the
+// accumulator by a separate instantiation of the kernel.
+TYPED_TEST(KabschPixelTypeTest, ForegroundSumSaturationEllipsoid) {
+    this->template RunForegroundSumSaturation<TypeParam>(FGAlgorithm::Ellipsoid);
 }

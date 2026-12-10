@@ -17,8 +17,8 @@ target_link_libraries(baseline_integrator
     PRIVATE
     predictor
     fmt::fmt
-    dx2
-    h5read
+    dx2::dx2
+    ffs_image
     Eigen3::Eigen
     argparse
     nlohmann_json::nlohmann_json
