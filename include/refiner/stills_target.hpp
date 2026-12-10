@@ -20,15 +20,15 @@ class StillsTarget {
                  const Panel &panel,
                  ReflectionTable &obs);
     std::vector<std::vector<double>> gradients() const;
-    std::vector<double> residuals(std::vector<double> x);
+    std::vector<double> residuals();
     int nref() const;
     int nparams() const;
+    void set_parameters(const std::vector<double> &x);
     CellParameterisation& cell_parameterisation();
     OrientationParameterisation& orientation_parameterisation();
     std::vector<double> rmsds() const;
 
   private:
-    Crystal& crystal;
     const MonochromaticBeam &beam;
     const Panel &panel_;
     ReflectionTable &obs;

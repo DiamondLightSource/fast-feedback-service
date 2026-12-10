@@ -21,9 +21,10 @@ class Target {
            Panel &panel,
            ReflectionTable &obs);
     std::vector<std::vector<double>> gradients() const;
-    std::vector<double> residuals(std::vector<double> x);
+    std::vector<double> residuals();
     int nref() const;
     int nparams() const;
+    void set_parameters(const std::vector<double> &x);
     CellParameterisation& cell_parameterisation();
     OrientationParameterisation& orientation_parameterisation();
     DetectorParameterisation detector_parameterisation() const;
@@ -31,7 +32,6 @@ class Target {
     std::vector<double> rmsds() const;
 
   private:
-    Crystal& crystal;
     const Goniometer& goniometer;
     MonochromaticBeam& beam;
     Panel &panel_;
