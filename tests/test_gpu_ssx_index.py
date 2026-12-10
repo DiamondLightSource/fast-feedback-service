@@ -260,7 +260,7 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
     with open(tmp_path / "indexed.expt", "r") as f:
         expts = json.load(f)
         crystals = expts["crystal"]
-        '''for i, (crystal, expected) in enumerate(
+        for i, (crystal, expected) in enumerate(
             zip(crystals, expected_output_crystals)
         ):
             print(f"Comparing crystal {i + i}")
@@ -272,7 +272,7 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
             )
             assert crystal["real_space_c"] == pytest.approx(
                 expected["real_space_c"], abs=1e-9
-            )'''
+            )
     assert (tmp_path / "results_summary.json").exists()
     with open(tmp_path / "results_summary.json", "r") as f:
         results_summary = json.load(f)
@@ -286,8 +286,6 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
         delpsi = file["/dials/processing/group_0/delpsical.rad"]
         assert len(ids) == 42
         assert set(ids) == set(range(0, 7))  # i.e. 7 / 20 images were indexed
-        # counts per images:
-        # indexed per image = 4,4,4,5,12,9,4
         expected_indexed_per_image = [4, 4, 4, 5, 12, 9, 4]
         for i, n in enumerate(expected_indexed_per_image):
             assert len(ids[ids == i]) == n

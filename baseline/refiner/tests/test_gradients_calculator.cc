@@ -70,7 +70,7 @@ TEST(BaselineIndexer, gradients_calculator_test) {
                                    goniometer,
                                    beam_param,
                                    detector_param);
-    
+
     // The calculator is validated against the equivalent calculator results in dials,
     // on data from a couple of randomly chosen reflections.
     ReflectionTable table;
