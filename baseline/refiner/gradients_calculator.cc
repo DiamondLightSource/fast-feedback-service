@@ -22,10 +22,10 @@ class GradientsCalculator {
     std::vector<std::vector<double>> get_gradients(const ReflectionTable &obs) const;
 
   private:
-    OrientationParameterisation uparam;
-    CellParameterisation bparam;
-    Goniometer goniometer;
-    BeamParameterisation beamparam;
+    OrientationParameterisation &uparam;
+    CellParameterisation &bparam;
+    const Goniometer &goniometer;
+    BeamParameterisation &beamparam;
     DetectorParameterisation &Dparam;
 };
 

@@ -27,15 +27,15 @@ class StillsTarget {
                  const Panel &panel,
                  ReflectionTable &obs);
     std::vector<std::vector<double>> gradients() const;
-    std::vector<double> residuals(std::vector<double> x);
+    std::vector<double> residuals();
     int nref() const;
     int nparams() const;
+    void set_parameters(const std::vector<double> &x);
     CellParameterisation cell_parameterisation() const;
     OrientationParameterisation orientation_parameterisation() const;
     std::vector<double> rmsds() const;
 
   private:
-    Crystal crystal;
     const MonochromaticBeam &beam;
     const Panel &panel_;
     ReflectionTable &obs;
@@ -51,8 +51,7 @@ StillsTarget::StillsTarget(Crystal &crystal,
                            const MonochromaticBeam &beam,
                            const Panel &panel,
                            ReflectionTable &obs)
-    : crystal(crystal),
-      beam(beam),
+    : beam(beam),
       panel_(panel),
       obs(obs),
       cellparam(crystal),
@@ -82,7 +81,7 @@ OrientationParameterisation StillsTarget::orientation_parameterisation() const {
     return orientationparam;
 }
 
-std::vector<double> StillsTarget::residuals(std::vector<double> x) {
+void StillsTarget::set_parameters(const std::vector<double> &x) {
     std::vector<double> U_params = {x[0], x[1], x[2]};
     std::vector<double> B_params = {x[3], x[4], x[5], x[6], x[7], x[8]};
     orientationparam.set_params(U_params);
@@ -90,6 +89,9 @@ std::vector<double> StillsTarget::residuals(std::vector<double> x) {
     Matrix3d B = cellparam.get_state();
     Matrix3d A = orientationparam.get_state() * B;
     simple_still_reflection_predictor(beam.get_s0(), A, panel_, obs);
+}
+
+std::vector<double> StillsTarget::residuals() {
     auto xyzobs_ = obs.column<double>("xyzobs.mm.value");
     const auto &xyzobs_mm = xyzobs_.value();
     auto xyzcal_ = obs.column<double>("xyzcal.mm");

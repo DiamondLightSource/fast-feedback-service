@@ -68,8 +68,8 @@ class StillsGradientsCalculator {
                                                    const Panel &panel) const;
 
   private:
-    OrientationParameterisation uparam;
-    CellParameterisation bparam;
+    OrientationParameterisation &uparam;
+    CellParameterisation &bparam;
 };
 
 StillsGradientsCalculator::StillsGradientsCalculator(
