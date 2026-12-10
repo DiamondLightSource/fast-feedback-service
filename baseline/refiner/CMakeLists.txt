@@ -6,7 +6,7 @@ find_package (Threads REQUIRED)
 find_package(gemmi CONFIG REQUIRED)
 find_package(Eigen3 REQUIRED)
 
-# Spot prediction compiled once and linked, rather than source-included.
+# Refiner compiled once and linked, rather than source-included.
 add_library(refiner STATIC
     ${CMAKE_SOURCE_DIR}/src/refiner/beam_parameterisation.cc
     ${CMAKE_SOURCE_DIR}/src/refiner/cell_parameterisation.cc
