@@ -31,7 +31,7 @@ class Target {
     std::vector<double> residuals();
     int nref() const;
     int nparams() const;
-    void set_parameters(const std::vector<double>& x);
+    void set_parameters(const std::vector<double> &x);
     CellParameterisation cell_parameterisation() const;
     OrientationParameterisation orientation_parameterisation() const;
     DetectorParameterisation detector_parameterisation() const;
@@ -100,7 +100,7 @@ BeamParameterisation Target::beam_parameterisation() const {
     return beamparam;
 }
 
-void Target::set_parameters(const std::vector<double>& x){
+void Target::set_parameters(const std::vector<double> &x) {
     std::vector<double> beam_params = {x[0], x[1], x[2]};
     std::vector<double> U_params = {x[3], x[4], x[5]};
     std::vector<double> B_params = {x[6], x[7], x[8], x[9], x[10], x[11]};

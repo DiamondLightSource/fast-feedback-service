@@ -30,7 +30,7 @@ class StillsTarget {
     std::vector<double> residuals();
     int nref() const;
     int nparams() const;
-    void set_parameters(const std::vector<double>& x);
+    void set_parameters(const std::vector<double> &x);
     CellParameterisation cell_parameterisation() const;
     OrientationParameterisation orientation_parameterisation() const;
     std::vector<double> rmsds() const;
@@ -81,7 +81,7 @@ OrientationParameterisation StillsTarget::orientation_parameterisation() const {
     return orientationparam;
 }
 
-void StillsTarget::set_parameters(const std::vector<double>& x){
+void StillsTarget::set_parameters(const std::vector<double> &x) {
     std::vector<double> U_params = {x[0], x[1], x[2]};
     std::vector<double> B_params = {x[3], x[4], x[5], x[6], x[7], x[8]};
     orientationparam.set_params(U_params);

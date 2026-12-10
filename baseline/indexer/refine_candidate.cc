@@ -28,7 +28,7 @@ struct RefineFunctor {
         for (int i = 0; i < target.nparams(); ++i) {
             x_vector[i] = x(i);
         }
-        target.set_parameters(x_vector); // This call does some recalculation.
+        target.set_parameters(x_vector);  // This call does some recalculation.
         std::vector<double> resids = target.residuals();
         fvec = Eigen::Map<const Eigen::VectorXd>(resids.data(), resids.size());
         return 0;
@@ -78,7 +78,7 @@ struct SSXRefineFunctor {
         for (int i = 0; i < target.nparams(); ++i) {
             x_vector[i] = x(i);
         }
-        target.set_parameters(x_vector); // This call does some recalculation.
+        target.set_parameters(x_vector);  // This call does some recalculation.
         std::vector<double> resids = target.residuals();
         fvec = Eigen::Map<const Eigen::VectorXd>(resids.data(), resids.size());
         return 0;
