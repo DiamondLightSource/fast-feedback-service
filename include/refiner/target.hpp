@@ -25,15 +25,15 @@ class Target {
     int nref() const;
     int nparams() const;
     void set_parameters(const std::vector<double> &x);
-    CellParameterisation& cell_parameterisation();
-    OrientationParameterisation& orientation_parameterisation();
+    CellParameterisation &cell_parameterisation();
+    OrientationParameterisation &orientation_parameterisation();
     DetectorParameterisation detector_parameterisation() const;
     BeamParameterisation beam_parameterisation() const;
     std::vector<double> rmsds() const;
 
   private:
-    const Goniometer& goniometer;
-    MonochromaticBeam& beam;
+    const Goniometer &goniometer;
+    MonochromaticBeam &beam;
     Panel &panel_;
     ReflectionTable &obs;
     CellParameterisation cellparam;

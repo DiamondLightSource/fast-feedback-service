@@ -1,4 +1,5 @@
 #include "refiner/stills_gradients_calculator.hpp"
+
 #include "predictor/scan_static_predictor.hpp"
 
 using Eigen::Matrix3d;

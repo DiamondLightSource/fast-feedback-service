@@ -58,8 +58,6 @@ class CrystalOrientationCompose {
     Matrix3d dU_dphi3_;
 };
 
-
-
 void OrientationParameterisation::compose() {
     CrystalOrientationCompose coc(
       istate, params[0], axes[0], params[1], axes[1], params[2], axes[2]);

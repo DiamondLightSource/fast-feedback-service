@@ -1,6 +1,6 @@
-#include <cmath>
-
 #include "refiner/refinement_utils.hpp"
+
+#include <cmath>
 
 Matrix3d dR_from_axis_and_angle(Vector3d axis_, double angle) {
     axis_.normalize();

@@ -247,7 +247,6 @@ std::vector<Matrix3d> SymmetrizeReduceEnlarge::forward_gradients() {
     return dB_dp(Bconverter);
 }
 
-
 void CellParameterisation::compose() {
     std::vector<double> vals(params_.size());
     for (int i = 0; i < params_.size(); ++i) {
@@ -277,7 +276,7 @@ CellParameterisation::CellParameterisation(const Crystal &crystal)
     compose();
 }
 
-CellParameterisation::~CellParameterisation()=default;
+CellParameterisation::~CellParameterisation() = default;
 
 std::vector<double> CellParameterisation::get_params() const {
     return params_;

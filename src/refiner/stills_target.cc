@@ -1,13 +1,13 @@
-#include <cmath>
+#include "refiner/stills_target.hpp"
+
 #include <Eigen/Dense>
+#include <cmath>
 
 #include "predictor/stills_predictor.hpp"
-#include "refiner/stills_target.hpp"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
-
 
 StillsTarget::StillsTarget(Crystal &crystal,
                            const MonochromaticBeam &beam,
@@ -35,11 +35,11 @@ std::vector<double> StillsTarget::rmsds() const {
     return rmsds_;
 }
 
-CellParameterisation& StillsTarget::cell_parameterisation() {
+CellParameterisation &StillsTarget::cell_parameterisation() {
     return cellparam;
 }
 
-OrientationParameterisation& StillsTarget::orientation_parameterisation()  {
+OrientationParameterisation &StillsTarget::orientation_parameterisation() {
     return orientationparam;
 }
 

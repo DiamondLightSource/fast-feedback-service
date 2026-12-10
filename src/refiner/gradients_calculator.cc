@@ -1,4 +1,5 @@
 #include "refiner/gradients_calculator.hpp"
+
 #include "predictor/scan_static_predictor.hpp"
 
 GradientsCalculator::GradientsCalculator(OrientationParameterisation &uparam,

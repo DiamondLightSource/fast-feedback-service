@@ -1,7 +1,8 @@
-#include <cmath>
-#include <Eigen/Dense>
-
 #include "refiner/target.hpp"
+
+#include <Eigen/Dense>
+#include <cmath>
+
 #include "predictor/scan_static_predictor.hpp"
 
 using Eigen::Matrix3d;
@@ -38,11 +39,11 @@ std::vector<double> Target::rmsds() const {
     return rmsds_;
 }
 
-CellParameterisation& Target::cell_parameterisation(){
+CellParameterisation &Target::cell_parameterisation() {
     return cellparam;
 }
 
-OrientationParameterisation& Target::orientation_parameterisation(){
+OrientationParameterisation &Target::orientation_parameterisation() {
     return orientationparam;
 }
 

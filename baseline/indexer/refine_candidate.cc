@@ -125,9 +125,9 @@ double refine_indexing_candidate(Crystal &crystal,
     Eigen::VectorXd x(target.nparams());
     BeamParameterisation beam_param = target.beam_parameterisation();
     std::vector<double> beamparams = beam_param.get_params();
-    OrientationParameterisation& u_param = target.orientation_parameterisation();
+    OrientationParameterisation &u_param = target.orientation_parameterisation();
     std::vector<double> uparams = u_param.get_params();
-    CellParameterisation& cell_param = target.cell_parameterisation();
+    CellParameterisation &cell_param = target.cell_parameterisation();
     std::vector<double> cellparams = cell_param.get_params();
     DetectorParameterisation d_param = target.detector_parameterisation();
     std::vector<double> dparams = d_param.get_params();
@@ -164,9 +164,9 @@ Vector3d refine_ssx_indexing_candidate(Crystal &crystal,
                                        ReflectionTable &sel_obs) {
     StillsTarget target(crystal, beam, panel, sel_obs);
     Eigen::VectorXd x(target.nparams());
-    OrientationParameterisation& u_param = target.orientation_parameterisation();
+    OrientationParameterisation &u_param = target.orientation_parameterisation();
     std::vector<double> uparams = u_param.get_params();
-    CellParameterisation& cell_param = target.cell_parameterisation();
+    CellParameterisation &cell_param = target.cell_parameterisation();
     std::vector<double> cellparams = cell_param.get_params();
 
     std::copy(uparams.begin(), uparams.end(), x.data());

@@ -3,7 +3,6 @@
 #include <cmath>
 #include <dx2/detector.hpp>
 
-
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
@@ -11,12 +10,12 @@ using Eigen::Vector3i;
 class DetectorParameterisation {
   public:
     DetectorParameterisation(const Panel &panel,
-                             bool fix_dist=false,
-                             bool fix_shift1=false,
-                             bool fix_shift2=false,
-                             bool fix_tau1=false,
-                             bool fix_tau2=false,
-                             bool fix_tau3=false);
+                             bool fix_dist = false,
+                             bool fix_shift1 = false,
+                             bool fix_shift2 = false,
+                             bool fix_tau1 = false,
+                             bool fix_tau2 = false,
+                             bool fix_tau3 = false);
     std::vector<double> get_params() const;
     void set_params(std::vector<double> p);
     Matrix3d get_state() const;

@@ -10,9 +10,9 @@ class BeamParameterisation {
   public:
     BeamParameterisation(const MonochromaticBeam &beam,
                          const Goniometer &goniometer,
-                         bool fix_in_spindle_plane=true,
-                         bool fix_out_spindle_plane=false,
-                         bool fix_wavelength=true);
+                         bool fix_in_spindle_plane = true,
+                         bool fix_out_spindle_plane = false,
+                         bool fix_wavelength = true);
     std::vector<double> get_params() const;
     void set_params(std::vector<double> p);
     Vector3d get_state() const;

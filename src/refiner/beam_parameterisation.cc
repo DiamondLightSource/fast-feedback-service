@@ -1,4 +1,5 @@
 #include "refiner/beam_parameterisation.hpp"
+
 #include "refiner/refinement_utils.hpp"
 
 void BeamParameterisation::compose() {

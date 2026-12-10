@@ -1,4 +1,5 @@
 #include "refiner/detector_parameterisation.hpp"
+
 #include "refiner/refinement_utils.hpp"
 
 void DetectorParameterisation::compose() {

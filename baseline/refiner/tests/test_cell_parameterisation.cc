@@ -4,9 +4,9 @@
 #include <dx2/crystal.hpp>
 #include <vector>
 
-#include "refiner/cell_parameterisation.hpp"
 #include "gemmi/symmetry.hpp"
 #include "gemmi/unitcell.hpp"
+#include "refiner/cell_parameterisation.hpp"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;

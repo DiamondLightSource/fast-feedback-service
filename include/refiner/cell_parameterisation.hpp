@@ -25,4 +25,3 @@ class CellParameterisation {
     std::vector<Matrix3d> dS_dp{};
     std::unique_ptr<SymmetrizeReduceEnlarge> SRE;
 };
-

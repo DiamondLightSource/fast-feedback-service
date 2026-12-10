@@ -7,7 +7,6 @@
 #include "refiner/detector_parameterisation.hpp"
 #include "refiner/orientation_parameterisation.hpp"
 
-
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
@@ -22,9 +21,9 @@ class GradientsCalculator {
     std::vector<std::vector<double>> get_gradients(const ReflectionTable &obs) const;
 
   private:
-    OrientationParameterisation& uparam;
-    CellParameterisation& bparam;
-    const Goniometer& goniometer;
-    BeamParameterisation& beamparam;
-    DetectorParameterisation& Dparam;
+    OrientationParameterisation &uparam;
+    CellParameterisation &bparam;
+    const Goniometer &goniometer;
+    BeamParameterisation &beamparam;
+    DetectorParameterisation &Dparam;
 };

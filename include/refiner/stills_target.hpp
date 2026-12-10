@@ -24,8 +24,8 @@ class StillsTarget {
     int nref() const;
     int nparams() const;
     void set_parameters(const std::vector<double> &x);
-    CellParameterisation& cell_parameterisation();
-    OrientationParameterisation& orientation_parameterisation();
+    CellParameterisation &cell_parameterisation();
+    OrientationParameterisation &orientation_parameterisation();
     std::vector<double> rmsds() const;
 
   private:
