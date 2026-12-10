@@ -1,58 +1,19 @@
-#pragma once
+#include "refiner/stills_target.hpp"
 
+#include <Eigen/Dense>
 #include <cmath>
-#include <dx2/beam.hpp>
-#include <dx2/crystal.hpp>
-#include <dx2/detector.hpp>
-#include <dx2/experiment.hpp>
-#include <dx2/reflection.hpp>
-#include <exception>
-#include <iostream>
 
-#include "beam_parameterisation.cc"
-#include "cell_parameterisation.cc"
-#include "detector_parameterisation.cc"
-#include "orientation_parameterisation.cc"
 #include "predictor/stills_predictor.hpp"
-#include "stills_gradients_calculator.cc"
 
 using Eigen::Matrix3d;
 using Eigen::Vector3d;
 using Eigen::Vector3i;
 
-class StillsTarget {
-  public:
-    StillsTarget(Crystal &crystal,
-                 const MonochromaticBeam &beam,
-                 const Panel &panel,
-                 ReflectionTable &obs);
-    std::vector<std::vector<double>> gradients() const;
-    std::vector<double> residuals(std::vector<double> x);
-    int nref() const;
-    int nparams() const;
-    CellParameterisation cell_parameterisation() const;
-    OrientationParameterisation orientation_parameterisation() const;
-    std::vector<double> rmsds() const;
-
-  private:
-    Crystal crystal;
-    const MonochromaticBeam &beam;
-    const Panel &panel_;
-    ReflectionTable &obs;
-    CellParameterisation cellparam;
-    OrientationParameterisation orientationparam;
-    StillsGradientsCalculator calculator;
-    int n_ref;
-    int n_params;
-    std::vector<double> rmsds_ = {0.0, 0.0, 0.0};
-};
-
 StillsTarget::StillsTarget(Crystal &crystal,
                            const MonochromaticBeam &beam,
                            const Panel &panel,
                            ReflectionTable &obs)
-    : crystal(crystal),
-      beam(beam),
+    : beam(beam),
       panel_(panel),
       obs(obs),
       cellparam(crystal),
@@ -74,15 +35,15 @@ std::vector<double> StillsTarget::rmsds() const {
     return rmsds_;
 }
 
-CellParameterisation StillsTarget::cell_parameterisation() const {
+CellParameterisation &StillsTarget::cell_parameterisation() {
     return cellparam;
 }
 
-OrientationParameterisation StillsTarget::orientation_parameterisation() const {
+OrientationParameterisation &StillsTarget::orientation_parameterisation() {
     return orientationparam;
 }
 
-std::vector<double> StillsTarget::residuals(std::vector<double> x) {
+void StillsTarget::set_parameters(const std::vector<double> &x) {
     std::vector<double> U_params = {x[0], x[1], x[2]};
     std::vector<double> B_params = {x[3], x[4], x[5], x[6], x[7], x[8]};
     orientationparam.set_params(U_params);
@@ -90,6 +51,9 @@ std::vector<double> StillsTarget::residuals(std::vector<double> x) {
     Matrix3d B = cellparam.get_state();
     Matrix3d A = orientationparam.get_state() * B;
     simple_still_reflection_predictor(beam.get_s0(), A, panel_, obs);
+}
+
+std::vector<double> StillsTarget::residuals() {
     auto xyzobs_ = obs.column<double>("xyzobs.mm.value");
     const auto &xyzobs_mm = xyzobs_.value();
     auto xyzcal_ = obs.column<double>("xyzcal.mm");

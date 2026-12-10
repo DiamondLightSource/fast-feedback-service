@@ -9,11 +9,11 @@
 #include <unsupported/Eigen/NonLinearOptimization>
 #include <unsupported/Eigen/NumericalDiff>
 
-#include "cell_parameterisation.cc"
-#include "detector_parameterisation.cc"
-#include "orientation_parameterisation.cc"
-#include "stills_target.cc"
-#include "target.cc"
+#include "refiner/cell_parameterisation.hpp"
+#include "refiner/detector_parameterisation.hpp"
+#include "refiner/orientation_parameterisation.hpp"
+#include "refiner/stills_target.hpp"
+#include "refiner/target.hpp"
 
 struct RefineFunctor {
     Target &target;
@@ -28,10 +28,8 @@ struct RefineFunctor {
         for (int i = 0; i < target.nparams(); ++i) {
             x_vector[i] = x(i);
         }
-        std::vector<double> resids =
-          target.residuals(x_vector);  // This call does some recalculation.
-        std::vector<double> rmsds = target.rmsds();
-        double xyrmsd = std::sqrt(std::pow(rmsds[0], 2) + std::pow(rmsds[1], 2));
+        target.set_parameters(x_vector);  // This call does some recalculation.
+        std::vector<double> resids = target.residuals();
         fvec = Eigen::Map<const Eigen::VectorXd>(resids.data(), resids.size());
         return 0;
     }
@@ -40,6 +38,18 @@ struct RefineFunctor {
         // x has dimensions of the number of parameters (i.e. nx1)
         // fjac has dimensions m x n i.e. the gradients vector with respect to
         // parameter i will be set in the column fjac(i,:).
+
+        // Note, the way the Eigen LevMar optimiser works (currently), always
+        // calls J(x) after f(x) in sequence. So the gradients sees the correct
+        // state. If the implementation or optimiser changes, may need to set
+        // and update again, i.e. uncomment the code below.
+        /*
+        std::vector<double> x_vector(target.nparams());
+        for (int i = 0; i < target.nparams(); ++i) {
+            x_vector[i] = x(i);
+        }
+        target.set_parameters(x_vector); // This call does some recalculation.
+        */
         std::vector<std::vector<double>> gradients = target.gradients();
         for (int i = 0; i < gradients.size(); ++i) {
             fjac.col(i) = Eigen::Map<const Eigen::VectorXd>(gradients[i].data(),
@@ -68,10 +78,8 @@ struct SSXRefineFunctor {
         for (int i = 0; i < target.nparams(); ++i) {
             x_vector[i] = x(i);
         }
-        std::vector<double> resids =
-          target.residuals(x_vector);  // This call does some recalculation.
-        std::vector<double> rmsds = target.rmsds();
-        double xyrmsd = std::sqrt(std::pow(rmsds[0], 2) + std::pow(rmsds[1], 2));
+        target.set_parameters(x_vector);  // This call does some recalculation.
+        std::vector<double> resids = target.residuals();
         fvec = Eigen::Map<const Eigen::VectorXd>(resids.data(), resids.size());
         return 0;
     }
@@ -80,6 +88,18 @@ struct SSXRefineFunctor {
         // x has dimensions of the number of parameters (i.e. nx1)
         // fjac has dimensions m x n i.e. the gradients vector with respect to
         // parameter i will be set in the column fjac(i,:).
+
+        // Note, the way the Eigen LevMar optimiser works (currently), always
+        // calls J(x) after f(x) in sequence. So the gradients sees the correct
+        // state. If the implementation or optimiser changes, may need to set
+        // and update again, i.e. uncomment the code below.
+        /*
+        std::vector<double> x_vector(target.nparams());
+        for (int i = 0; i < target.nparams(); ++i) {
+            x_vector[i] = x(i);
+        }
+        target.set_parameters(x_vector); // This call does some recalculation.
+        */
         std::vector<std::vector<double>> gradients = target.gradients();
         for (int i = 0; i < gradients.size(); ++i) {
             fjac.col(i) = Eigen::Map<const Eigen::VectorXd>(gradients[i].data(),
@@ -105,9 +125,9 @@ double refine_indexing_candidate(Crystal &crystal,
     Eigen::VectorXd x(target.nparams());
     BeamParameterisation beam_param = target.beam_parameterisation();
     std::vector<double> beamparams = beam_param.get_params();
-    OrientationParameterisation u_param = target.orientation_parameterisation();
+    OrientationParameterisation &u_param = target.orientation_parameterisation();
     std::vector<double> uparams = u_param.get_params();
-    CellParameterisation cell_param = target.cell_parameterisation();
+    CellParameterisation &cell_param = target.cell_parameterisation();
     std::vector<double> cellparams = cell_param.get_params();
     DetectorParameterisation d_param = target.detector_parameterisation();
     std::vector<double> dparams = d_param.get_params();
@@ -144,9 +164,9 @@ Vector3d refine_ssx_indexing_candidate(Crystal &crystal,
                                        ReflectionTable &sel_obs) {
     StillsTarget target(crystal, beam, panel, sel_obs);
     Eigen::VectorXd x(target.nparams());
-    OrientationParameterisation u_param = target.orientation_parameterisation();
+    OrientationParameterisation &u_param = target.orientation_parameterisation();
     std::vector<double> uparams = u_param.get_params();
-    CellParameterisation cell_param = target.cell_parameterisation();
+    CellParameterisation &cell_param = target.cell_parameterisation();
     std::vector<double> cellparams = cell_param.get_params();
 
     std::copy(uparams.begin(), uparams.end(), x.data());

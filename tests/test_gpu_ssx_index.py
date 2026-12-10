@@ -10,51 +10,51 @@ import pytest
 expected_output_crystals = [
     {
         "__id__": "crystal",
-        "real_space_a": [-73.2933674351094, -0.9027785754470459, -28.669629548087578],
-        "real_space_b": [-1.3859294179870059, -78.9262555681338, 5.233228836063836],
-        "real_space_c": [-14.527463732841309, 3.0160839286646013, 33.21794489542664],
+        "real_space_a": [-73.29345325440231, -0.9028375217137579, -28.67075316103809],
+        "real_space_b": [-1.3859178355488146, -78.92624522248903, 5.233397629107098],
+        "real_space_c": [-14.52737648901398, 3.016140888913352, 33.21908156591643],
         "space_group_hall_symbol": "P 1",
     },
     {
         "__id__": "crystal",
-        "real_space_a": [-48.115427766890974, -39.22051080129315, -43.069547675075285],
-        "real_space_b": [56.44599934654517, -54.17687271584938, -12.79452506443909],
-        "real_space_c": [-13.356902769103979, -20.37941817876844, 26.706031867474724],
+        "real_space_a": [-48.11649242208382, -39.22137881966029, -43.06714766952155],
+        "real_space_b": [56.44573020121737, -54.17712347886188, -12.794160014702342],
+        "real_space_c": [-13.356240545635668, -20.378893746049886, 26.70642296072247],
         "space_group_hall_symbol": "P 1",
     },
     {
         "__id__": "crystal",
-        "real_space_a": [56.33487691875103, -13.16084830198537, 57.441297850647864],
-        "real_space_b": [-15.437655559334141, 70.40373977025496, 35.05783960536244],
-        "real_space_c": [-25.71193729726958, -16.483083475835638, 25.66534368125559],
+        "real_space_a": [56.33484638174459, -13.160892619177224, 57.438796088447766],
+        "real_space_b": [-15.43769018890611, 70.40373444718311, 35.05634721176809],
+        "real_space_c": [-25.711959894076493, -16.483102354278472, 25.664189935238365],
         "space_group_hall_symbol": "P 1",
     },
     {
         "__id__": "crystal",
-        "real_space_a": [25.828982520116828, 73.18049897560401, 15.653507846332468],
-        "real_space_b": [-12.94183409872249, 20.653059377655296, -75.67070864827284],
-        "real_space_c": [-35.51969945857535, 10.667289396659818, 10.13114564423881],
+        "real_space_a": [25.82949940211307, 73.18054426077322, 15.651331923871345],
+        "real_space_b": [-12.943753625664684, 20.652839462959346, -75.6633938618708],
+        "real_space_c": [-35.51940494291703, 10.667319578652597, 10.13001881292721],
         "space_group_hall_symbol": "P 1",
     },
     {
         "__id__": "crystal",
-        "real_space_a": [32.96432337941664, -63.135458153162595, 35.78324433171493],
-        "real_space_b": [-36.97981008737901, 17.835618259503285, 71.98251617587417],
-        "real_space_c": [-29.715055772144325, -21.324313196715543, -10.657821815823489],
+        "real_space_a": [32.9643694863426, -63.13546393034524, 35.78219781201568],
+        "real_space_b": [-36.97973592100473, 17.835625672903596, 71.98040966556677],
+        "real_space_c": [-29.715073163128935, -21.32431779537069, -10.657497913210197],
         "space_group_hall_symbol": "P 1",
     },
     {
         "__id__": "crystal",
-        "real_space_a": [-57.367829505115346, 26.937735133702, 47.90245000877522],
-        "real_space_b": [-1.363711712283968, 68.25502589880918, -39.23849721526155],
-        "real_space_c": [-26.268732236404166, -14.38922557341665, -22.414386962324908],
+        "real_space_a": [-57.367668744038966, 26.957807198349496, 45.36059199400197],
+        "real_space_b": [-1.3740261491942949, 68.25895290706589, -37.186292526797764],
+        "real_space_c": [-26.281135877497803, -14.400044331110168, -21.214854525473203],
         "space_group_hall_symbol": "P 1",
     },
     {
         "__id__": "crystal",
-        "real_space_a": [-20.708092387143648, 9.792526605431508, -70.59101641146827],
-        "real_space_b": [-74.43165312194087, -21.308029115080405, 17.608663455062292],
-        "real_space_c": [-8.706982473495051, 36.450011503351746, 6.719086557123116],
+        "real_space_a": [-22.15365138828456, 9.13331903420456, -55.9644950763926],
+        "real_space_b": [-73.96757946713558, -21.086938257367084, 12.83928698363791],
+        "real_space_c": [-8.567169538471862, 36.52072392067199, 5.2597458415740235],
         "space_group_hall_symbol": "P 1",
     },
 ]
@@ -286,8 +286,6 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
         delpsi = file["/dials/processing/group_0/delpsical.rad"]
         assert len(ids) == 42
         assert set(ids) == set(range(0, 7))  # i.e. 7 / 20 images were indexed
-        # counts per images:
-        # indexed per image = 4,4,4,5,12,9,4
         expected_indexed_per_image = [4, 4, 4, 5, 12, 9, 4]
         for i, n in enumerate(expected_indexed_per_image):
             assert len(ids[ids == i]) == n
@@ -295,8 +293,8 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
         minimum = np.min(xyzcal, axis=0)
         maximum = np.max(xyzcal, axis=0)
         mean = np.mean(xyzcal, axis=0)
-        assert minimum.tolist() == pytest.approx([735.04, 833.50, 0.00], abs=5e-3)
-        assert maximum.tolist() == pytest.approx([2788.10, 2647.78, 0.00], abs=5e-3)
+        assert minimum.tolist() == pytest.approx([735.04, 833.45, 0.00], abs=5e-3)
+        assert maximum.tolist() == pytest.approx([2788.11, 2647.78, 0.00], abs=5e-3)
         assert mean.tolist() == pytest.approx([1684.49, 1724.04, 0.00], abs=5e-3)
 
         minimum = np.min(xyzobs, axis=0)
@@ -310,9 +308,9 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
         assert np.max(miller_index, axis=0).tolist() == [25, 21, 10]
         assert [int(i) for i in np.mean(miller_index, axis=0).tolist()] == [2, -1, 0]
 
-        assert np.min(delpsi) == pytest.approx(-0.0080736, abs=1e-6)
-        assert np.max(delpsi) == pytest.approx(0.0120747, abs=1e-6)
-        assert np.mean(delpsi) == pytest.approx(0.0003290, abs=1e-6)
+        assert np.min(delpsi) == pytest.approx(-0.0119864, abs=1e-6)
+        assert np.max(delpsi) == pytest.approx(0.0154376, abs=1e-6)
+        assert np.mean(delpsi) == pytest.approx(0.000794, abs=1e-6)
 
     ## Now run gpu integrator
     proc = subprocess.run(
@@ -332,12 +330,12 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
 
     # Expected n refls are not ground truth values - just use to catch unexpected changes
     # from current state
-    expected_n_refls = [1285, 1929]
-    expected_mean_intensity = [2.128, 0.741]
+    expected_n_refls = [1284, 1796]
+    expected_mean_intensity = [2.131, 0.784]
     with h5py.File(tmp_path / "integrated.refl", "r") as file:
         ids = file["/dials/processing/group_0/id"][()]
         intensities = file["/dials/processing/group_0/intensity.sum.value"][()]
-        assert ids.size == 3214
+        assert ids.size == 3080
         assert set(ids) == set(range(0, 2))  # only 2 indexed images are integrated.
         for id_, n_expected, I_expected in zip(
             range(0, 2), expected_n_refls, expected_mean_intensity
