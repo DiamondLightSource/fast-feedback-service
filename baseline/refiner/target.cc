@@ -39,7 +39,6 @@ class Target {
     std::vector<double> rmsds() const;
 
   private:
-    Crystal crystal;
     Goniometer goniometer;
     MonochromaticBeam beam;
     Panel &panel_;
@@ -59,8 +58,7 @@ Target::Target(Crystal &crystal,
                MonochromaticBeam &beam,
                Panel &panel,
                ReflectionTable &obs)
-    : crystal(crystal),
-      goniometer(goniometer),
+    : goniometer(goniometer),
       beam(beam),
       panel_(panel),
       obs(obs),
