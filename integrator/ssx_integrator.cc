@@ -460,7 +460,7 @@ int run(SSXIntegratorArgumentParser &parser,
                           predict_ssx(M,
                                       s0,
                                       panel,
-                                      this_crystal.get_A_matrix(),
+                                      this_crystal,
                                       xyzcal_px.extent(0));
                         logger.info("Predicted {} reflections on image {}",
                                     predictions.size(),

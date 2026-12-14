@@ -29,7 +29,7 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
 std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &model,
                                     const Vector3d &s0,
                                     const Panel &panel,
-                                    const Matrix3d &A,
+                                    const Crystal& crystal,
                                     const int nobs);
 
 /*void ssx_integrate(mdspan_type<const double> &xyzcal_px,

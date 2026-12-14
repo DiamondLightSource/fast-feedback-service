@@ -251,7 +251,7 @@ TEST(SSXIntegrator, ssx_predict) {
 
     Eigen::Matrix<double, 6, 1> params{1e-4, 2e-4, 3e-4, 1e-5, 2e-5, 3e-5};
     Simple6MosaicityParameterisation model(params);
-    std::vector<Prediction> predictions = predict_ssx(model, s0, panel, A, 10);
+    std::vector<Prediction> predictions = predict_ssx(model, s0, panel, crystal, 10);
     EXPECT_EQ(predictions.size(), 239);  // Verified calculations.
     std::vector<double> expected_s1_x = {0.5735814237076354,
                                          0.5405138987177266,

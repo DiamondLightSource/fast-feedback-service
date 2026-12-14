@@ -163,10 +163,10 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
 std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &model,
                                     const Vector3d &s0,
                                     const Panel &panel,
-                                    const Matrix3d &A,
+                                    const Crystal& crystal,
                                     const int nobs) {
-    gemmi::SpaceGroup space_group = *gemmi::find_spacegroup_by_name("P422");
-    gemmi::GroupOps crystal_symmetry_operations = space_group.operations();
+    //gemmi::SpaceGroup space_group = *gemmi::find_spacegroup_by_name("P422");
+    
 
     // Make detector from panel
     std::vector<Panel> panels;
@@ -174,9 +174,9 @@ std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &mode
     const Detector detector(panels);
 
     auto mosaicity = model.mosaicity();
-    Crystal crystal(A, space_group);
+    //Crystal crystal(A, space_group);
     const gemmi::UnitCell cell = crystal.get_unit_cell();
-
+    gemmi::GroupOps crystal_symmetry_operations = crystal.get_space_group().operations();
     // FIXME, ideally do idxgen once on a best cell estimate and provide as input,
     // to avoid repeated calcs.
     double dmin = panel.get_max_resolution_at_corners(s0);
@@ -185,7 +185,7 @@ std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &mode
     std::vector<Eigen::Vector3i> pred_miller_indices = idxgen.to_array();
     SSXPredictor predictor(model.sigma());
     std::vector<Prediction> predictions =
-      predictor.predict(pred_miller_indices, s0, A, detector, mosaicity.min, nobs);
+      predictor.predict(pred_miller_indices, s0, crystal.get_A_matrix(), detector, mosaicity.min, nobs);
     return predictions;
 }
 
