@@ -421,6 +421,7 @@ int run(SSXIntegratorArgumentParser &parser,
                     mdspan_type<const double> mobs = mobs_opt.value();
 
                     // refine predict
+                    // Just pass in crystal, then don't need to return?
                     std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> model =
                       refine_mosaicity(xyzcal_px,
                                        xyzobs_px,
@@ -435,13 +436,15 @@ int run(SSXIntegratorArgumentParser &parser,
                         const auto &M = std::get<0>(*model);
                         const auto &A = std::get<1>(*model);
                         //std::tuple<Simple6MosaicityParameterisation, Matrix3d> M_and_A = model.value();
-                        this_crystal.set_A_matrix(A);
+                        //this_crystal.set_A_matrix(A);
+                        Crystal new_xtal(A, *gemmi::find_spacegroup_by_name(space_group));
+                        identifier_to_crystal_model[identifier] = new_xtal;
                         //Simple6MosaicityParameterisation M = M_and_A[0];
                         std::vector<Prediction> predictions =
                           predict_ssx(M,
                                       s0,
                                       panel,
-                                      this_crystal.get_A_matrix(),
+                                      new_xtal.get_A_matrix(),
                                       xyzcal_px.extent(0));
                         logger.info("Predicted {} reflections on image {}",
                                     predictions.size(),
@@ -1081,6 +1084,10 @@ int run(SSXIntegratorArgumentParser &parser,
 
     // Need to add profile models to an integrated.expt list.
     ExperimentList integrated_expts = elist.select(identifiers_to_keep);
+    for (auto &expt : integrated_expts) {
+        std::string identifier = expt.identifier();
+        expt.set_crystal(identifier_to_crystal_model[identifier]);
+    }
     json integrated_elist_json = integrated_expts.to_json();
     std::string efile_name = "integrated.expt";
     std::ofstream efile(efile_name);

@@ -346,4 +346,9 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
             intensities_this = intensities[ids == id_]
             print(f"{np.mean(intensities_this)} {I_expected}")
             #assert np.mean(intensities_this) == pytest.approx(I_expected, 1e-2)
+    
+    with open(tmp_path / "integrated.expt", "r") as f:
+        expts = json.load(f)
+        crystals = expts["crystal"]
+        print(crystals)
     assert 0

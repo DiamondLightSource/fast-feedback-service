@@ -145,7 +145,7 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
 
     crystal.set_A_matrix(refined_A);
 
-    /*SSXCrystalModel model3(crystal, model2.Mparam());
+    /*SSXCrystalModel model3(crystal, model.Mparam());
     MaximumLikelihoodTarget target3(
       model3, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
     FisherScoringMaximumLikelihoodDefault scorer3(model3, target3);
@@ -166,7 +166,7 @@ std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &mode
                                     const Panel &panel,
                                     const Matrix3d &A,
                                     const int nobs) {
-    gemmi::SpaceGroup space_group = *gemmi::find_spacegroup_by_name("P1");
+    gemmi::SpaceGroup space_group = *gemmi::find_spacegroup_by_name("P422");
     gemmi::GroupOps crystal_symmetry_operations = space_group.operations();
 
     // Make detector from panel
