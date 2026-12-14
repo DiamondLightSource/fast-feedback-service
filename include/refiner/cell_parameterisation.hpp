@@ -20,7 +20,7 @@ class CellParameterisation {
     std::size_t n_params() const {return n_params_;}
 
   private:
-    std::vector<double> params_ = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    std::vector<double> params_;
     void compose();
     Matrix3d B_{};
     std::vector<Matrix3d> dS_dp{};

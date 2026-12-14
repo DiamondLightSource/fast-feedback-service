@@ -298,7 +298,7 @@ int run(SSXIntegratorArgumentParser &parser,
             continue;
         }
         std::string identifier = expt.identifier();
-        Crystal this_crystal = expt.crystal();
+        Crystal& this_crystal = expt.crystal();
         this_crystal.set_space_group(space_group);
         int image_no = expt.scan().get_image_range()[0] - 1;
         max_img_no = std::max(max_img_no, image_no);
@@ -361,7 +361,7 @@ int run(SSXIntegratorArgumentParser &parser,
                         reflections_in_image[image_no] = n;
                         num_reflections += n;
                     }
-                    Crystal this_crystal = identifier_to_crystal_model[identifier];
+                    Crystal& this_crystal = identifier_to_crystal_model[identifier];
                     // make mdspans of data
                     auto xyzobs_px_ = table.column<double>("xyzobs.px.value");
                     if (!xyzobs_px_.has_value()) {

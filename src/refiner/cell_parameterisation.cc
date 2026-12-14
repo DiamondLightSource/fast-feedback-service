@@ -1,4 +1,7 @@
+
+#include <gemmi/symmetry.hpp>
 #include "refiner/cell_parameterisation.hpp"
+#include "refiner/cell_constraints.hpp"
 
 double acos_deg(double x) {
     return 180.0 * std::acos(x) / M_PI;
@@ -193,27 +196,99 @@ std::vector<Matrix3d> calc_dB_dg(BG Bconverter) {
     return gradients;
 }
 
-std::vector<Matrix3d> dB_dp(BG Bconverter) {
-    // If we had symmetry constraints, thes would be applied out here.
-    return calc_dB_dg(Bconverter);
+std::vector<Matrix3d> dB_dp(
+    BG const& converter,
+    SymmetryConstraint const& constraint ){
+        auto dB_dg = calc_dB_dg(converter);
+
+    std::vector<Matrix3d> result(constraint.n_independent_params());
+
+    for (auto& m : result) {
+        m.setZero();
+    }
+
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            std::array<double,6> grads;
+            for (int g = 0; g < 6; ++g) {
+                grads[g] = dB_dg[g](r,c);
+            }
+            auto indep = constraint.independent_gradients(grads);
+
+            for (size_t p = 0;
+                 p < indep.size();
+                 ++p) {
+
+                result[p](r,c) = indep[p];
+            }
+        }
+    }
+
+    return result;
 }
 
 // A class to manage the translation from B to G and back,
 // plus any symmetry constraints (we are sticking to P1 here though.)
 class SymmetrizeReduceEnlarge {
   public:
-    SymmetrizeReduceEnlarge();
+    SymmetrizeReduceEnlarge(gemmi::SpaceGroup space_group);
     void set_orientation(Matrix3d B);
     std::vector<double> forward_independent_parameters();
     Matrix3d backward_orientation(std::vector<double> independent);
     std::vector<Matrix3d> forward_gradients();
 
+    SymmetrizeReduceEnlarge(const SymmetrizeReduceEnlarge&) = delete;
+
+    SymmetrizeReduceEnlarge& operator=(const SymmetrizeReduceEnlarge&) = delete;
+
+    SymmetrizeReduceEnlarge(SymmetrizeReduceEnlarge&&) = default;
+
+    SymmetrizeReduceEnlarge& operator=(SymmetrizeReduceEnlarge&&) = default;
+
   private:
     Matrix3d orientation_{};
     BG Bconverter{};
+    std::unique_ptr<SymmetryConstraint> constraint_;
 };
 
-SymmetrizeReduceEnlarge::SymmetrizeReduceEnlarge() {}
+SymmetrizeReduceEnlarge::SymmetrizeReduceEnlarge(gemmi::SpaceGroup space_group) {
+    char centring;
+    switch (space_group.crystal_system()) {
+        case gemmi::CrystalSystem::Triclinic:
+            constraint_ = std::make_unique<TriclinicConstraint>();
+            break;
+
+        case gemmi::CrystalSystem::Monoclinic:
+            constraint_ = std::make_unique<MonoclinicConstraint>();
+            break;
+
+        case gemmi::CrystalSystem::Orthorhombic:
+            constraint_ = std::make_unique<OrthorhombicConstraint>();
+            break;
+
+        case gemmi::CrystalSystem::Tetragonal:
+            constraint_ = std::make_unique<TetragonalConstraint>();
+            break;
+
+        case gemmi::CrystalSystem::Hexagonal:
+            constraint_ = std::make_unique<HexagonalConstraint>();
+            break;
+
+        case gemmi::CrystalSystem::Trigonal:
+            centring = std::toupper(space_group.centring_type());
+            if (centring == 'R') {
+                constraint_ = std::make_unique<RhombohedralConstraint>();
+            } else {
+                // P3, P31, P312, etc.
+                constraint_ = std::make_unique<HexagonalConstraint>();
+            }
+            break;
+
+        case gemmi::CrystalSystem::Cubic:
+            constraint_ = std::make_unique<CubicConstraint>();
+            break;
+    }
+}
 
 void SymmetrizeReduceEnlarge::set_orientation(Matrix3d B) {
     orientation_ = B;
@@ -221,30 +296,19 @@ void SymmetrizeReduceEnlarge::set_orientation(Matrix3d B) {
 
 std::vector<double> SymmetrizeReduceEnlarge::forward_independent_parameters() {
     Bconverter.forward(orientation_);
-    std::vector<double> p = {Bconverter.G.u11,
-                             Bconverter.G.u22,
-                             Bconverter.G.u33,
-                             Bconverter.G.u12,
-                             Bconverter.G.u13,
-                             Bconverter.G.u23};
-    return p;
+    return constraint_->independent_params(Bconverter.G);
 }
 
 Matrix3d SymmetrizeReduceEnlarge::backward_orientation(
   std::vector<double> independent) {
-    gemmi::SMat33<double> ustar = {independent[0],
-                                   independent[1],
-                                   independent[2],
-                                   independent[3],
-                                   independent[4],
-                                   independent[5]};
+    gemmi::SMat33<double> ustar = constraint_->all_params(independent);
     Bconverter.validate_and_setG(ustar);
     orientation_ = Bconverter.back_as_orientation();
     return orientation_;
 }
 
 std::vector<Matrix3d> SymmetrizeReduceEnlarge::forward_gradients() {
-    return dB_dp(Bconverter);
+    return dB_dp(Bconverter, *constraint_);
 }
 
 void CellParameterisation::compose() {
@@ -266,7 +330,7 @@ void CellParameterisation::compose() {
 }
 
 CellParameterisation::CellParameterisation(const Crystal &crystal)
-    : B_(crystal.get_B_matrix()), SRE(std::make_unique<SymmetrizeReduceEnlarge>()) {
+    : B_(crystal.get_B_matrix()), SRE(std::make_unique<SymmetrizeReduceEnlarge>(crystal.get_space_group())) {
     SRE->set_orientation(B_);
     std::vector<double> X = SRE->forward_independent_parameters();
     n_params_ = X.size();

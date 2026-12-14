@@ -5,6 +5,7 @@
 #include <mdspan/mdspan.hpp>
 #include <vector>
 #include <tuple>
+#include <iostream>
 
 #include "ffs_logger.hpp"
 #include "fisher_scoring_max_likelihood.hpp"
@@ -93,8 +94,6 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
 
     // Note model must outlive max likelihood target due to reference.
     SSXCrystalModel model(crystal, overall_sigma_b);
-    /*Simple6MosaicityParameterisation model =
-      Simple6MosaicityParameterisation::from_sigma_d(overall_sigma_b);*/
     double s0_length = s0.norm();
     const std::size_t n1 = miller_indices_f.size();
     std::vector<Vector3d> sp_list;
@@ -115,49 +114,47 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
         logger.info("Mosaicity refinement failed: {}", e.what());
         return {};
     }
-    logger.info("Mosaicity refinement succeeded");
-    model.Mparam().print_mosaicity();
 
-    Matrix3d A1 = model.Uparam().get_state() * model.Bparam().get_state();
-    logger.info("A matrix after mosaicity refinement {} {} {} {} {} {} {} {} {}",
-      A1(0,0), A1(0,1), A1(0,2), A1(1,0), A1(1,1), A1(1,2), A1(2,0), A1(2,1), A1(2,2));
-    
-    crystal.apply_lattice_constraints();
+    Mosaicity m = model.Mparam().mosaicity();
+    double initial_volume = m.min * m.mid * m.max;
+    Matrix3d refined_A;
+    for (int i=0;i<3;++i){
+      crystal.apply_lattice_constraints();
+      SSXCrystalModelRefineCrystal model2(crystal, model.Mparam());
+      MaximumLikelihoodTargetRefineCrystal target2(
+        model2, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
+      FisherScoringMaximumLikelihoodRefineCrystal scorer2(model2, target2);
+      try {
+          scorer2.solve();
+      } catch (const std::exception &e) {
+          logger.info("Crystal refinement failed: {}", e.what());
+          return {};
+      }
+      refined_A = model2.Uparam().get_state() * model2.Bparam().get_state();
+      crystal.set_A_matrix(refined_A);
+      SSXCrystalModel model3(crystal, model.Mparam());
+      MaximumLikelihoodTarget target3(
+        model3, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
+      FisherScoringMaximumLikelihoodDefault scorer3(model3, target3);
+      try {
+          scorer3.solve();
+      } catch (const std::exception &e) {
+          logger.info("Mosaicity refinement failed: {}", e.what());
+          return {};
+      }
 
-    // Now do cell refinement
-    SSXCrystalModelRefineCrystal model2(crystal, model.Mparam());
-    MaximumLikelihoodTargetRefineCrystal target2(
-      model2, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
-    FisherScoringMaximumLikelihoodRefineCrystal scorer2(model2, target2);
-    try {
-        scorer2.solve();
-    } catch (const std::exception &e) {
-        logger.info("Crystal refinement failed: {}", e.what());
+      model.Mparam().set_parameters(model3.Mparam().parameters());
+      Mosaicity m2 = model.Mparam().mosaicity();
+      double volume = m2.min * m2.mid * m2.max;
+
+      if ((initial_volume / volume) < 0.1 || (initial_volume / volume) > 10){
+        logger.info("Mosaicity refinement diverged");
         return {};
+      }
+
     }
+    return std::make_tuple(model.Mparam(), refined_A);
 
-    Matrix3d refined_A = model2.Uparam().get_state() * model2.Bparam().get_state();
-    logger.info("A matrix after CELL refinement {} {} {} {} {} {} {} {} {}",
-      refined_A(0,0), refined_A(0,1), refined_A(0,2),
-      refined_A(1,0), refined_A(1,1), refined_A(1,2),
-      refined_A(2,0), refined_A(2,1), refined_A(2,2));
-
-    crystal.set_A_matrix(refined_A);
-
-    /*SSXCrystalModel model3(crystal, model.Mparam());
-    MaximumLikelihoodTarget target3(
-      model3, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
-    FisherScoringMaximumLikelihoodDefault scorer3(model3, target3);
-    try {
-        scorer3.solve();
-    } catch (const std::exception &e) {
-        logger.info("Mosaicity refinement failed: {}", e.what());
-        return {};
-    }
-    logger.info("Mosaicity refinement succeeded");
-    model3.Mparam().print_mosaicity();*/
-
-    return std::make_tuple(model2.Mparam(), refined_A);
 }
 
 std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &model,
@@ -165,16 +162,12 @@ std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &mode
                                     const Panel &panel,
                                     const Crystal& crystal,
                                     const int nobs) {
-    //gemmi::SpaceGroup space_group = *gemmi::find_spacegroup_by_name("P422");
-    
-
     // Make detector from panel
     std::vector<Panel> panels;
     panels.push_back(panel);
     const Detector detector(panels);
 
     auto mosaicity = model.mosaicity();
-    //Crystal crystal(A, space_group);
     const gemmi::UnitCell cell = crystal.get_unit_cell();
     gemmi::GroupOps crystal_symmetry_operations = crystal.get_space_group().operations();
     // FIXME, ideally do idxgen once on a best cell estimate and provide as input,

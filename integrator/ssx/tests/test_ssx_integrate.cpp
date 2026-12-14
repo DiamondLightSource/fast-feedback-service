@@ -243,7 +243,7 @@ TEST(SSXIntegrator, ssx_predict) {
     Vector3d a(-49.87873210808719, -15.20510152622829, -56.55306758976276);
     Vector3d b(53.86563471994483, 22.38534427742018, -53.177943634990626);
     Vector3d c(26.968649257725442, -73.12672631215553, -2.196321822105007);
-    gemmi::SpaceGroup sg(1);
+    gemmi::SpaceGroup sg = *gemmi::find_spacegroup_by_name("P1");
     Crystal crystal(a, b, c, sg);
     MonochromaticBeam beam(0.6199);
     Vector3d s0 = beam.get_s0();
