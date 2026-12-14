@@ -169,6 +169,7 @@ class GPUIndexer:
                 self.s0,
                 self.panel,
                 self.min_n_indexed,
+                self.space_group,
                 self.outlier_algorithm,
             )
             if not ssx_index_result:
@@ -184,7 +185,7 @@ class GPUIndexer:
                 lattices=[
                     IndexedLatticeResult(
                         unit_cell=tuple(ssx_index_result.cell_parameters),
-                        space_group="P1",
+                        space_group=self.space_group,
                         n_indexed=n_indexed,
                         A_matrix=ssx_index_result.A_matrix.flatten(),
                         miller_indices=ssx_index_result.miller_indices,
@@ -247,7 +248,7 @@ class OutputAggregator:
                 "real_space_a": [A_inv[0, 0], A_inv[0, 1], A_inv[0, 2]],
                 "real_space_b": [A_inv[1, 0], A_inv[1, 1], A_inv[1, 2]],
                 "real_space_c": [A_inv[2, 0], A_inv[2, 1], A_inv[2, 2]],
-                "space_group_hall_symbol": "P 1",
+                "space_group_hall_symbol": gemmi.SpaceGroup(lattice.space_group).hall,
             }
         )
         self.output_crystals_id_nos.append(data_arrays.id_value)
@@ -328,6 +329,9 @@ def run(args=None):
         "--min-spots", type=int, default=10, help="Only attempt indexing on"
     )
     parser.add_argument(
+        "--space-group", "-sg", type=str, default="P1", help="Space group lattice constraints to apply."
+    )
+    parser.add_argument(
         "--min-n-indexed",
         type=int,
         default=8,
@@ -356,6 +360,7 @@ def run(args=None):
         "max-separation": ffs.index.OutlierAlgorithm.MaxSeparation,
         "sauter-poon": ffs.index.OutlierAlgorithm.SauterPoon,
     }[parsed.outlier_algorithm]
+    space_group = parsed.space_group
     output_summary = parsed.output_summary
     if not parsed.experiments:
         logger.info("No imported experiment list provided.")
@@ -482,6 +487,7 @@ def run(args=None):
     indexer.panel = panel
     indexer.cell = input_cell
     indexer.wavelength = wavelength
+    indexer.space_group = space_group
 
     # Quantities to log for log output
     n_indexed_images = 0

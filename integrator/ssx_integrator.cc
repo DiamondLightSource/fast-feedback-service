@@ -132,10 +132,10 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
             "Background model - constant (Tukey/IQR outlier rejection) or "
             "glm (robust-Poisson GLM constant background).")
           .default_value<std::string>("glm");
-        add_argument("--space_group", "-sg")
+        add_argument("--space-group", "-sg")
           .help(
             "Space group to apply to the crystal - lattice constraints will be imposed during cell refinement.")
-          .default_value<std::string>("P1");
+          .default_value<std::string>("");
     }
 };
 #pragma endregion Argument Parsing
@@ -271,12 +271,15 @@ int run(SSXIntegratorArgumentParser &parser,
     }
 
     gemmi::SpaceGroup space_group;
-    try {
-      space_group = *gemmi::find_spacegroup_by_name(parser.get<std::string>("space_group"));
-    } catch (std::exception &ex){
-      logger.error("Failed to parse space_group: error {}",
-                     ex.what());
-        return 1;
+    std::string space_group_str = parser.get<std::string>("space-group");
+    if (space_group_str.size() > 0){
+      try {
+        space_group = *gemmi::find_spacegroup_by_name(space_group_str);
+      } catch (std::exception &ex){
+        logger.error("Failed to parse space_group: error {}",
+                      ex.what());
+          return 1;
+      }
     }
 
     BackgroundModel background_model =
@@ -299,7 +302,9 @@ int run(SSXIntegratorArgumentParser &parser,
         }
         std::string identifier = expt.identifier();
         Crystal& this_crystal = expt.crystal();
-        this_crystal.set_space_group(space_group);
+        if (space_group_str.size() > 0){
+          this_crystal.set_space_group(space_group);
+        }
         int image_no = expt.scan().get_image_range()[0] - 1;
         max_img_no = std::max(max_img_no, image_no);
         identifier_to_image_number[identifier] = image_no;
