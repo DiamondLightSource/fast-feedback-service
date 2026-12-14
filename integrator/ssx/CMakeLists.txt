@@ -4,6 +4,7 @@ add_library(ssx_integrator STATIC
     ssx_integrate.cpp
     max_likelihood_target.cpp
     reflection_likelihood.cpp
+    reflection_likelihood_crystal.cpp
     model.hpp
     ${CMAKE_SOURCE_DIR}/src/integrator/sigma_estimation.cc
 )

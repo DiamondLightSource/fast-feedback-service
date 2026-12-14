@@ -269,8 +269,9 @@ CellParameterisation::CellParameterisation(const Crystal &crystal)
     : B_(crystal.get_B_matrix()), SRE(std::make_unique<SymmetrizeReduceEnlarge>()) {
     SRE->set_orientation(B_);
     std::vector<double> X = SRE->forward_independent_parameters();
-    params_ = std::vector<double>(X.size());
-    for (int i = 0; i < X.size(); ++i) {
+    n_params_ = X.size();
+    params_ = std::vector<double>(n_params_);
+    for (int i = 0; i < n_params_; ++i) {
         params_[i] = 1E5 * X[i];
     }
     compose();

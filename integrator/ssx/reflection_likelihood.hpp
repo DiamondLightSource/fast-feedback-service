@@ -19,18 +19,11 @@ using DerivativeVectors = std::vector<Vector3d>;
 using SigmaDerivativeMatrices = std::vector<Matrix2d>;
 using MuDerivativeVectors = std::vector<Vector2d>;
 
-Matrix2d compute_dSbar(const Matrix3d &S, const Matrix3d &dS);
-
-Vector2d compute_dmbar(const Matrix3d &S, const Matrix3d &dS, double epsilon);
-
-MDerivativeMatrices rotate_Matrix3d_double(const Matrix3d &R,
-                                          const MDerivativeMatrices &A);
 
 class ConditionalDistribution {
   public:
     ConditionalDistribution(double norm_s0,
                             const Vector3d &mu,
-                            const std::vector<Vector3d> &dmu,
                             const Matrix3d &S,
                             const MDerivativeMatrices &dS);
 
@@ -42,9 +35,9 @@ class ConditionalDistribution {
 
     const MuDerivativeVectors &first_derivatives_of_mean() const;
 
+
   private:
     Vector3d mu_;
-    std::vector<Vector3d> dmu_;
     Matrix3d S_;
     MDerivativeMatrices dS_;
 
@@ -66,9 +59,7 @@ class ReflectionLikelihood {
                          const Eigen::Vector3i &h,
                          double ctot,
                          const Vector2d &mobs,
-                         const Matrix2d &sobs,
-                         bool is_m_fixed=false,
-                         bool is_c_fixed=true);
+                         const Matrix2d &sobs); // M is free, crystal is fixed
 
     void update();
 
@@ -104,10 +95,6 @@ class ReflectionLikelihood {
     Matrix3d S_;
 
     MDerivativeMatrices dS_;
-    std::vector<Vector3d> dmu_;
 
     ConditionalDistribution conditional_;
-
-    bool is_m_fixed;
-    bool is_c_fixed;
 };
