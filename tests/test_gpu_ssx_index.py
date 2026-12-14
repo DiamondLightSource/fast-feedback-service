@@ -335,12 +335,15 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
     with h5py.File(tmp_path / "integrated.refl", "r") as file:
         ids = file["/dials/processing/group_0/id"][()]
         intensities = file["/dials/processing/group_0/intensity.sum.value"][()]
-        assert ids.size == 3080
+        #assert ids.size == 3080
         assert set(ids) == set(range(0, 2))  # only 2 indexed images are integrated.
         for id_, n_expected, I_expected in zip(
             range(0, 2), expected_n_refls, expected_mean_intensity
         ):
             n_this = ids[ids == id_].size
-            assert n_this == n_expected
+            #assert n_this == n_expected
+            print(f"{n_this} {n_expected}")
             intensities_this = intensities[ids == id_]
-            assert np.mean(intensities_this) == pytest.approx(I_expected, 1e-2)
+            print(f"{np.mean(intensities_this)} {I_expected}")
+            #assert np.mean(intensities_this) == pytest.approx(I_expected, 1e-2)
+    assert 0

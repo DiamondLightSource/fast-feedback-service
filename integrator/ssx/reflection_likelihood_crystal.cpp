@@ -4,26 +4,15 @@
 #include <Eigen/Dense>
 #include <cmath>
 
-/*std::vector<Vector3d> rotate_vec3_double(const Eigen::Matrix3d &R,
+std::vector<Vector3d> rotate_vec3_double(const Eigen::Matrix3d &R,
                                       const std::vector<Vector3d> &v) {
-    std::vector<Vector3d> result;
+    std::vector<Vector3d> result(v.size());
     for (std::size_t i = 0; i < v.size(); ++i) {
         result[i] = R * v[i];
     }
     return result;
-}*/
-/*Matrix2d ConditionalDistribution::compute_dSbar(const Matrix3d &S, const Matrix3d &dS) {
-    // how to efficiently assert that abs(S(2,2)) > eps during refinement cycles?
-    Eigen::Vector2d S12 = S.block<2, 1>(0, 2);
-    Eigen::RowVector2d S21 = S.block<1, 2>(2, 0);
-    double S22_inv = 1.0 / S(2, 2);
+}
 
-    Matrix2d B = (S12 * (S22_inv * dS(2, 2) * S22_inv)) * S21;
-    Matrix2d C = (S12 * S22_inv) * dS.block<1, 2>(2, 0);
-    Matrix2d D = (dS.block<2, 1>(0, 2) * S22_inv) * S21;
-
-    return dS.block<2, 2>(0, 0) + B - (C + D);
-}*/
 
 Vector2d compute_dmbar(const Matrix3d &S, const Vector3d &dmu, double epsilon) {// 
     // how to efficiently assert that abs(S(2,2)) > eps during refinement cycles?
@@ -141,6 +130,7 @@ const Vector2d &ReflectionLikelihoodCrystalRefine::mobs() const {
 void ReflectionLikelihoodCrystalRefine::update() {
     A_ = model_.Uparam().get_state() * model_.Bparam().get_state();
     r_ = A_ * h_;
+    mu_ = R_ * (s0_ + r_);
     dmu_ = rotate_vec3_double(R_, model_.calc_dr_dp(h_));
     // make a new conditional distribution with updated values.
     conditional_ = ConditionalDistributionCrystalRefine(norm_s0_, mu_, dmu_, S_);
@@ -178,9 +168,9 @@ double ReflectionLikelihoodCrystalRefine::log_likelihood() const {
 
 ParameterVector ReflectionLikelihoodCrystalRefine::first_derivatives() const {
     // Marginal
-    //const double S22 = S_(2, 2);
-    //const double S22_inv = 1.0 / S22;
-    //const double mu2 = mu_(2);
+    const double S22 = S_(2, 2);
+    const double S22_inv = 1.0 / S22;
+    const double mu2 = mu_(2);
 
     // Conditional
     const Matrix2d &Sbar = conditional_.sigma();
@@ -189,7 +179,7 @@ ParameterVector ReflectionLikelihoodCrystalRefine::first_derivatives() const {
     const MuDerivativeVectors &dmbar = conditional_.first_derivatives_of_mean();
     const Matrix2d Sbar_inv = Sbar.inverse();
 
-    //const double epsilon = norm_s0_ - mu2;
+    const double epsilon = norm_s0_ - mu2;
     const Vector2d c_d = mobs_ - mubar;
 
     // Use ctot as weights for marginal and conditional components
@@ -198,23 +188,22 @@ ParameterVector ReflectionLikelihoodCrystalRefine::first_derivatives() const {
     //const Matrix2d V1 = sobs_ + c_d * c_d.transpose();
     //const Matrix2d V2 = I - Sbar_inv * V1;
     const Vector2d Sbar_inv_cd = Sbar_inv * c_d;
-
-    //ParameterVector U_vec = ParameterVector::Zero(model_.n_params());
+    ParameterVector U_vec = ParameterVector::Zero(model_.n_params());
     //ParameterVector V_vec = ParameterVector::Zero(model_.n_params());
     ParameterVector W_vec = ParameterVector::Zero(model_.n_params());
 
     for (std::size_t i = 0; i < dmbar.size(); ++i) {
-        //U_vec(i) = ctot_ * S22_inv * dS_[i](2, 2) * (1.0 - S22_inv * epsilon * epsilon);
+        U_vec(i) = -2.0 * ctot_ * S22_inv * epsilon * dmu_[i](2);
         //V_vec(i) = ctot_ * (Sbar_inv * dSbar[i] * V2).trace();
         //W_vec(i) = -2.0 * ctot_ * (Sbar_inv * (c_d * dmbar[i].transpose())).trace();
         W_vec(i) = -2.0 * ctot_ * dmbar[i].dot(Sbar_inv_cd);  // Using tr(AuvT) = vTau
     }
-    return -0.5 * (W_vec);
+    return -0.5 * (U_vec + W_vec);
 }
 
 FisherMatrix ReflectionLikelihoodCrystalRefine::fisher_information() const {
-    //const double S22 = S_(2, 2);
-    //const double S22_inv = 1.0 / S22;
+    const double S22 = S_(2, 2);
+    const double S22_inv = 1.0 / S22;
     const Matrix2d &Sbar = conditional_.sigma();
     //const SigmaDerivativeMatrices &dSbar = conditional_.first_derivatives_of_sigma();
     const MuDerivativeVectors &dmbar = conditional_.first_derivatives_of_mean();
@@ -231,7 +220,8 @@ FisherMatrix ReflectionLikelihoodCrystalRefine::fisher_information() const {
             //const double V = (Sbar_inv * dSbar[j] * Sbar_inv * dSbar[i]).trace();
             // Conditional mean contribution
             const double W = 2.0 * (Sbar_inv * dmbar[i] * dmbar[j].transpose()).trace();
-            I(j, i) = 0.5 * ctot_ * W;
+            const double X = 2.0 * dmu_[i](2) * dmu_[j](2) * S22_inv;
+            I(j, i) = 0.5 * ctot_ * (W + X);
         }
     }
     return I;

@@ -16,13 +16,15 @@ struct RefinementStep {
     double mse;
 };
 
+template <typename Model, typename Target>
 class FisherScoringMaximumLikelihood {
   public:
-    FisherScoringMaximumLikelihood(SSXCrystalModel &model,
-                                   MaximumLikelihoodTarget &target,
-                                   std::size_t max_iter = 1000,
-                                   double tolerance = 1e-7,
-                                   double ll_tolerance = 1e-6)
+    FisherScoringMaximumLikelihood(
+        Model &model,
+        Target &target,
+        std::size_t max_iter = 1000,
+        double tolerance = 1e-7,
+        double ll_tolerance = 1e-6)
         : model_(model),
           target_(target),
           parameters_(model.parameters()),
@@ -45,16 +47,18 @@ class FisherScoringMaximumLikelihood {
 
     ParameterVector score(const ParameterVector &x);
 
-    std::pair<ParameterVector, FisherMatrix> score_and_fisher_information(
-      const ParameterVector &x);
+    std::pair<ParameterVector, FisherMatrix>
+    score_and_fisher_information(const ParameterVector &x);
 
-    ParameterVector solve_update_equation(const ParameterVector &S,
-                                          const FisherMatrix &I) const;
+    ParameterVector solve_update_equation(
+        const ParameterVector &S,
+        const FisherMatrix &I) const;
 
-    double line_search(const ParameterVector &x,
-                       const ParameterVector &p,
-                       double tau = 0.5,
-                       double delta = 1.0);
+    double line_search(
+        const ParameterVector &x,
+        const ParameterVector &p,
+        double tau = 0.5,
+        double delta = 1.0);
 
     ParameterVector gradient_search(const ParameterVector &x);
 
@@ -63,8 +67,8 @@ class FisherScoringMaximumLikelihood {
     void callback(const ParameterVector &x);
 
   private:
-    SSXCrystalModel &model_;
-    MaximumLikelihoodTarget &target_;
+    Model &model_;
+    Target &target_;
 
     ParameterVector parameters_;
 
@@ -74,3 +78,13 @@ class FisherScoringMaximumLikelihood {
 
     std::vector<RefinementStep> history_;
 };
+
+using FisherScoringMaximumLikelihoodDefault =
+    FisherScoringMaximumLikelihood<
+        SSXCrystalModel,
+        MaximumLikelihoodTarget>;
+
+using FisherScoringMaximumLikelihoodRefineCrystal =
+    FisherScoringMaximumLikelihood<
+        SSXCrystalModelRefineCrystal,
+        MaximumLikelihoodTargetRefineCrystal>;

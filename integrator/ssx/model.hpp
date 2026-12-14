@@ -6,15 +6,6 @@
 
 using ParameterVector = Eigen::VectorXd;
 
-std::vector<Eigen::Vector3d> rotate_vec3_double(const Eigen::Matrix3d &R,
-                                      const std::vector<Eigen::Vector3d> &v) {
-    std::vector<Eigen::Vector3d> result;
-    for (std::size_t i = 0; i < v.size(); ++i) {
-        result[i] = R * v[i];
-    }
-    return result;
-}
-
 class SSXCrystalModel {
 
     // A model that combines a mosaicity parameterisation and cell U and B parameterisations.

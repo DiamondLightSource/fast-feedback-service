@@ -4,6 +4,7 @@
 #include <mdspan/mdspan.hpp>
 #include <optional>
 #include <vector>
+#include <tuple>
 
 #include "mosaicity_parameterisation.hpp"
 #include "predictor/predict.hpp"
@@ -14,7 +15,7 @@ using Vector2d = Eigen::Vector2d;
 template <typename T>
 using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 
-std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
+std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mosaicity(
   mdspan_type<const double> &xyzcal_px,
   mdspan_type<const double> &xyzobs_px,
   mdspan_type<const double> &covariances,

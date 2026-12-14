@@ -1,6 +1,7 @@
 #include "fisher_scoring_max_likelihood.hpp"
 
-double FisherScoringMaximumLikelihood::log_likelihood(const ParameterVector &x) {
+template <typename Model, typename Target>
+double FisherScoringMaximumLikelihood<Model, Target>::log_likelihood(const ParameterVector &x) {
     model_.set_parameters(x);
 
     target_.update();
@@ -8,7 +9,8 @@ double FisherScoringMaximumLikelihood::log_likelihood(const ParameterVector &x) 
     return target_.log_likelihood();
 }
 
-ParameterVector FisherScoringMaximumLikelihood::score(const ParameterVector &x) {
+template <typename Model, typename Target>
+ParameterVector FisherScoringMaximumLikelihood<Model, Target>::score(const ParameterVector &x) {
     model_.set_parameters(x);
 
     target_.update();
@@ -16,8 +18,9 @@ ParameterVector FisherScoringMaximumLikelihood::score(const ParameterVector &x) 
     return target_.first_derivatives();
 }
 
+template <typename Model, typename Target>
 std::pair<ParameterVector, FisherMatrix>
-FisherScoringMaximumLikelihood::score_and_fisher_information(const ParameterVector &x) {
+FisherScoringMaximumLikelihood<Model, Target>::score_and_fisher_information(const ParameterVector &x) {
     model_.set_parameters(x);
 
     target_.update();
@@ -25,7 +28,8 @@ FisherScoringMaximumLikelihood::score_and_fisher_information(const ParameterVect
     return {target_.first_derivatives(), target_.fisher_information()};
 }
 
-ParameterVector FisherScoringMaximumLikelihood::solve_update_equation(
+template <typename Model, typename Target>
+ParameterVector FisherScoringMaximumLikelihood<Model, Target>::solve_update_equation(
   const ParameterVector &S,
   const FisherMatrix &I) const {
     Eigen::LDLT<FisherMatrix> ldlt(I);
@@ -41,7 +45,8 @@ ParameterVector FisherScoringMaximumLikelihood::solve_update_equation(
     return p;
 }
 
-double FisherScoringMaximumLikelihood::line_search(const ParameterVector &x,
+template <typename Model, typename Target>
+double FisherScoringMaximumLikelihood<Model, Target>::line_search(const ParameterVector &x,
                                                    const ParameterVector &p,
                                                    double tau,
                                                    double delta) {
@@ -66,7 +71,8 @@ double FisherScoringMaximumLikelihood::line_search(const ParameterVector &x,
     return 0.0;
 }
 
-ParameterVector FisherScoringMaximumLikelihood::gradient_search(
+template <typename Model, typename Target>
+ParameterVector FisherScoringMaximumLikelihood<Model, Target>::gradient_search(
   const ParameterVector &x) {
     const ParameterVector g = score(x);
 
@@ -75,7 +81,8 @@ ParameterVector FisherScoringMaximumLikelihood::gradient_search(
     return x + alpha * g;
 }
 
-bool FisherScoringMaximumLikelihood::test_LL_convergence() const {
+template <typename Model, typename Target>
+bool FisherScoringMaximumLikelihood<Model, Target>::test_LL_convergence() const {
     if (history_.size() < 2) {
         return false;
     }
@@ -87,7 +94,8 @@ bool FisherScoringMaximumLikelihood::test_LL_convergence() const {
     return std::abs(l1 - l2) < ll_tolerance_;
 }
 
-void FisherScoringMaximumLikelihood::callback(const ParameterVector &x) {
+template <typename Model, typename Target>
+void FisherScoringMaximumLikelihood<Model, Target>::callback(const ParameterVector &x) {
     model_.set_parameters(x);
 
     target_.update();
@@ -103,7 +111,8 @@ void FisherScoringMaximumLikelihood::callback(const ParameterVector &x) {
     history_.push_back(std::move(step));
 }
 
-void FisherScoringMaximumLikelihood::solve() {
+template <typename Model, typename Target>
+void FisherScoringMaximumLikelihood<Model, Target>::solve() {
     ParameterVector x = parameters_;
 
     for (std::size_t iter = 0; iter < max_iter_; ++iter) {
@@ -150,3 +159,11 @@ void FisherScoringMaximumLikelihood::solve() {
 
     target_.update();
 }
+
+template class FisherScoringMaximumLikelihood<
+    SSXCrystalModel,
+    MaximumLikelihoodTarget>;
+
+template class FisherScoringMaximumLikelihood<
+    SSXCrystalModelRefineCrystal,
+    MaximumLikelihoodTargetRefineCrystal>;

@@ -421,7 +421,7 @@ int run(SSXIntegratorArgumentParser &parser,
                     mdspan_type<const double> mobs = mobs_opt.value();
 
                     // refine predict
-                    std::optional<Simple6MosaicityParameterisation> model =
+                    std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> model =
                       refine_mosaicity(xyzcal_px,
                                        xyzobs_px,
                                        covariances,
@@ -432,8 +432,13 @@ int run(SSXIntegratorArgumentParser &parser,
                                        panel,
                                        this_crystal.get_A_matrix());
                     if (model.has_value()) {
+                        const auto &M = std::get<0>(*model);
+                        const auto &A = std::get<1>(*model);
+                        //std::tuple<Simple6MosaicityParameterisation, Matrix3d> M_and_A = model.value();
+                        this_crystal.set_A_matrix(A);
+                        //Simple6MosaicityParameterisation M = M_and_A[0];
                         std::vector<Prediction> predictions =
-                          predict_ssx(model.value(),
+                          predict_ssx(M,
                                       s0,
                                       panel,
                                       this_crystal.get_A_matrix(),
@@ -445,7 +450,7 @@ int run(SSXIntegratorArgumentParser &parser,
                             std::lock_guard<std::mutex> lock(predictions_mutex);
                             (*predictions_mapptr)[image_no] = std::move(predictions);
                             std::lock_guard<std::mutex> lock2(models_mutex);
-                            (*models_mapptr)[image_no] = std::move(model.value());
+                            (*models_mapptr)[image_no] = std::move(M);
                         }
                     } else {
                         logger.info("Unable to refine mosaicity model for image {}",
