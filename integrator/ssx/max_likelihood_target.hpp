@@ -16,7 +16,9 @@ class MaximumLikelihoodTarget {
                             const std::vector<double> &intensities,
                             const std::vector<Eigen::Vector3i> &miller_indices,
                             const std::vector<Eigen::Vector2d> &mobs,
-                            const Panel &panel);
+                            const Panel &panel,
+                            bool fix_mosaicity=false,
+                            bool fix_crystal=true);
 
     MaximumLikelihoodTarget(SSXCrystalModel &model,
                             const Eigen::Vector3d &s0,
@@ -24,7 +26,9 @@ class MaximumLikelihoodTarget {
                             const std::vector<Eigen::Vector3d> &covariances,
                             const std::vector<double> &intensities,
                             const std::vector<Eigen::Vector3i> &miller_indices,
-                            const std::vector<Eigen::Vector2d> &mobs);
+                            const std::vector<Eigen::Vector2d> &mobs,
+                            bool fix_mosaicity=false,
+                            bool fix_crystal=true);
 
     void update();
 
@@ -40,8 +44,8 @@ class MaximumLikelihoodTarget {
         return data_;
     }
 
-    void set_mosaicity_fixed(bool value){ fix_mosaicity = value;}
-    void set_crystal_fixed(bool value){ fix_crystal = value;}
+    //void set_mosaicity_fixed(bool value){ fix_mosaicity = value;}
+    //void set_crystal_fixed(bool value){ fix_crystal = value;}
     bool is_mosaicity_fixed(){return fix_mosaicity;}
     bool is_crystal_fixed(){return fix_crystal;}
 

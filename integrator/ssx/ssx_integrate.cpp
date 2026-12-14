@@ -119,7 +119,17 @@ std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
     }
 
     // Now do cell refinement
-    
+    /*MaximumLikelihoodTarget target2(
+      model, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
+    target2.set_crystal_fixed(false);
+    FisherScoringMaximumLikelihood scorer2 =
+      FisherScoringMaximumLikelihood(model, target2);
+    try {
+        scorer2.solve();
+    } catch (const std::exception &e) {
+        logger.info("Mosaicity refinement failed: {}", e.what());
+        return {};
+    }*/
 
     return model.Mparam();
 }

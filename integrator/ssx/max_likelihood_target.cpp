@@ -45,8 +45,10 @@ MaximumLikelihoodTarget::MaximumLikelihoodTarget(
   const std::vector<Eigen::Vector3d> &covariances,
   const std::vector<double> &intensities,
   const std::vector<Eigen::Vector3i> &miller_indices,
-  const std::vector<Eigen::Vector2d> &mobs)
-    : model_(model) {
+  const std::vector<Eigen::Vector2d> &mobs,
+  bool fix_mosaicity,
+  bool fix_crystal)
+    : model_(model), fix_mosaicity(fix_mosaicity), fix_crystal(fix_crystal) {
     const std::size_t n = miller_indices.size();
 
     if (n == 0) {
@@ -75,7 +77,7 @@ MaximumLikelihoodTarget::MaximumLikelihoodTarget(
                            miller_indices[i],
                            damped_intensities[i],
                            mobs[i],
-                           sobs);
+                           sobs, fix_mosaicity, fix_crystal);
     }
 }
 
@@ -87,8 +89,10 @@ MaximumLikelihoodTarget::MaximumLikelihoodTarget(
   const std::vector<double> &intensities,
   const std::vector<Eigen::Vector3i> &miller_indices,
   const std::vector<Eigen::Vector2d> &mobs,
-  const Panel &panel)
-    : model_(model) {
+  const Panel &panel,
+  bool fix_mosaicity,
+  bool fix_crystal)
+    : model_(model), fix_mosaicity(fix_mosaicity), fix_crystal(fix_crystal) {
     const std::size_t n = miller_indices.size();
 
     if (n == 0) {
@@ -118,7 +122,7 @@ MaximumLikelihoodTarget::MaximumLikelihoodTarget(
 
         Eigen::Matrix2d sobs = covariance_matrix_from_data(covariances[i]);
         data_.emplace_back(
-          model_, A, s0, sp, miller_indices[i], damped_intensities[i], mobs[i], sobs);
+          model_, A, s0, sp, miller_indices[i], damped_intensities[i], mobs[i], sobs, fix_mosaicity, fix_crystal);
     }
 }
 

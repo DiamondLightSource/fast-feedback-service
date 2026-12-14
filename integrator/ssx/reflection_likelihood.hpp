@@ -30,6 +30,7 @@ class ConditionalDistribution {
   public:
     ConditionalDistribution(double norm_s0,
                             const Vector3d &mu,
+                            const std::vector<Vector3d> &dmu,
                             const Matrix3d &S,
                             const MDerivativeMatrices &dS);
 
@@ -43,7 +44,7 @@ class ConditionalDistribution {
 
   private:
     Vector3d mu_;
-    //std::vector<Vector3d> dmu_;
+    std::vector<Vector3d> dmu_;
     Matrix3d S_;
     MDerivativeMatrices dS_;
 
