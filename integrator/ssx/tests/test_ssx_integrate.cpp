@@ -186,7 +186,7 @@ TEST(SSXIntegrator, ssx_refine_mosaicity) {
                        mobs_span,
                        s0,
                        panel,
-                       A);
+                       crystal);
     const auto &M = std::get<0>(*model);
     auto mosaicity = M.mosaicity();
     EXPECT_NEAR(mosaicity.min * 1e6, 80.1153, 1e-3);  // Verified calculations

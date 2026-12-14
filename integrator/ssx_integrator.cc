@@ -132,6 +132,10 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
             "Background model - constant (Tukey/IQR outlier rejection) or "
             "glm (robust-Poisson GLM constant background).")
           .default_value<std::string>("glm");
+        add_argument("--space_group", "-sg")
+          .help(
+            "Space group to apply to the crystal - lattice constraints will be imposed during cell refinement.")
+          .default_value<std::string>("P1");
     }
 };
 #pragma endregion Argument Parsing
@@ -161,6 +165,8 @@ int main(int argc, char **argv) {
         logger.info("Auto-selected {} CPU threads", num_cpu_threads);
     }
     logger.info("Running with {} CPU threads", num_cpu_threads);
+
+    
 
     // Guard against missing files
     if (!std::filesystem::exists(reflection_file)) {
@@ -264,6 +270,15 @@ int run(SSXIntegratorArgumentParser &parser,
         return 1;
     }
 
+    gemmi::SpaceGroup space_group;
+    try {
+      space_group = *gemmi::find_spacegroup_by_name(parser.get<std::string>("space_group"));
+    } catch (std::exception &ex){
+      logger.error("Failed to parse space_group: error {}",
+                     ex.what());
+        return 1;
+    }
+
     BackgroundModel background_model =
       parse_background_model(parser.get<std::string>("background"));
     logger.info("Background model: {}", parser.get<std::string>("background"));
@@ -284,6 +299,7 @@ int run(SSXIntegratorArgumentParser &parser,
         }
         std::string identifier = expt.identifier();
         Crystal this_crystal = expt.crystal();
+        this_crystal.set_space_group(space_group);
         int image_no = expt.scan().get_image_range()[0] - 1;
         max_img_no = std::max(max_img_no, image_no);
         identifier_to_image_number[identifier] = image_no;
@@ -431,20 +447,20 @@ int run(SSXIntegratorArgumentParser &parser,
                                        mobs,
                                        s0,
                                        panel,
-                                       this_crystal.get_A_matrix());
+                                       this_crystal);
                     if (model.has_value()) {
                         const auto &M = std::get<0>(*model);
-                        const auto &A = std::get<1>(*model);
+                        //const auto &A = std::get<1>(*model);
                         //std::tuple<Simple6MosaicityParameterisation, Matrix3d> M_and_A = model.value();
                         //this_crystal.set_A_matrix(A);
-                        Crystal new_xtal(A, *gemmi::find_spacegroup_by_name(space_group));
-                        identifier_to_crystal_model[identifier] = new_xtal;
+                        //Crystal new_xtal(A, *gemmi::find_spacegroup_by_name(space_group));
+                        //identifier_to_crystal_model[identifier] = new_xtal;
                         //Simple6MosaicityParameterisation M = M_and_A[0];
                         std::vector<Prediction> predictions =
                           predict_ssx(M,
                                       s0,
                                       panel,
-                                      new_xtal.get_A_matrix(),
+                                      this_crystal.get_A_matrix(),
                                       xyzcal_px.extent(0));
                         logger.info("Predicted {} reflections on image {}",
                                     predictions.size(),

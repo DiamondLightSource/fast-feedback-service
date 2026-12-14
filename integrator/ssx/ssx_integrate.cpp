@@ -32,7 +32,7 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
   mdspan_type<const double> &mobs,
   const Eigen::Vector3d &s0,
   const Panel &panel,
-  const Eigen::Matrix3d &A) {
+  Crystal &crystal) {
     double max_separation = 2.0;
     // perform max separation filter
     std::vector<std::size_t> keep;
@@ -92,8 +92,6 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
     // in the matrix
 
     // Note model must outlive max likelihood target due to reference.
-    gemmi::SpaceGroup space_group = *gemmi::find_spacegroup_by_name("P422");
-    Crystal crystal(A, space_group);
     SSXCrystalModel model(crystal, overall_sigma_b);
     /*Simple6MosaicityParameterisation model =
       Simple6MosaicityParameterisation::from_sigma_d(overall_sigma_b);*/
@@ -123,6 +121,7 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
     Matrix3d A1 = model.Uparam().get_state() * model.Bparam().get_state();
     logger.info("A matrix after mosaicity refinement {} {} {} {} {} {} {} {} {}",
       A1(0,0), A1(0,1), A1(0,2), A1(1,0), A1(1,1), A1(1,2), A1(2,0), A1(2,1), A1(2,2));
+    
     crystal.apply_lattice_constraints();
 
     // Now do cell refinement

@@ -320,6 +320,7 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
             "indexed.refl",
             "-e",
             "indexed.expt",
+            "-sg", "P422"
         ],
         capture_output=True,
         cwd=tmp_path,
