@@ -187,6 +187,7 @@ TEST(SSXIntegrator, ssx_refine_mosaicity) {
                        s0,
                        panel,
                        crystal,
+                       10,
                        0);
     const auto &M = std::get<0>(*model);
     auto mosaicity = M.mosaicity();

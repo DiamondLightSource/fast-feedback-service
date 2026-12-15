@@ -136,6 +136,10 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
           .help(
             "Space group to apply to the crystal - lattice constraints will be imposed during cell refinement.")
           .default_value<std::string>("");
+        add_argument("--min-reflections")
+          .help("Minimum number of reflections needed for crystal refinement.")
+          .default_value<uint32_t>(10)
+          .scan<'u', uint32_t>();
     }
 };
 #pragma endregion Argument Parsing
@@ -281,6 +285,7 @@ int run(SSXIntegratorArgumentParser &parser,
           return 1;
       }
     }
+    uint32_t min_reflections = parser.get<uint32_t>("min-reflections");
 
     BackgroundModel background_model =
       parse_background_model(parser.get<std::string>("background"));
@@ -452,7 +457,9 @@ int run(SSXIntegratorArgumentParser &parser,
                                        mobs,
                                        s0,
                                        panel,
-                                       this_crystal);
+                                       this_crystal,
+                                       min_reflections,
+                                       3);
                     if (model.has_value()) {
                         const auto &M = std::get<0>(*model);
                         //const auto &A = std::get<1>(*model);

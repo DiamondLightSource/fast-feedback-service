@@ -25,6 +25,7 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
   const Eigen::Vector3d &s0,
   const Panel &panel,
   Crystal& crystal,
+  uint32_t min_reflections=10, // needs to be at least greater than n_params - which is 9 for cell refinement in triclinic
   std::size_t n_cycles=3);
 
 std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &model,

@@ -33,6 +33,7 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
   const Eigen::Vector3d &s0,
   const Panel &panel,
   Crystal &crystal,
+  uint32_t min_reflections, // needs to be at least greater than n_params
   std::size_t n_cycles) {
     double max_separation = 2.0;
     // perform max separation filter
@@ -46,7 +47,7 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
         }
     }
 
-    if (keep.size() < 8) {
+    if (keep.size() < min_reflections) {
         // Return a null model
         logger.info("Unable to refine as only {} reflections remain after filtering",
                     keep.size());
