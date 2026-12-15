@@ -1,11 +1,12 @@
 #include "reflection_likelihood_crystal.hpp"
-#include "model.hpp"
 
 #include <Eigen/Dense>
 #include <cmath>
 
+#include "model.hpp"
+
 std::vector<Vector3d> rotate_vec3_double(const Eigen::Matrix3d &R,
-                                      const std::vector<Vector3d> &v) {
+                                         const std::vector<Vector3d> &v) {
     std::vector<Vector3d> result(v.size());
     for (std::size_t i = 0; i < v.size(); ++i) {
         result[i] = R * v[i];
@@ -13,22 +14,21 @@ std::vector<Vector3d> rotate_vec3_double(const Eigen::Matrix3d &R,
     return result;
 }
 
-
-Vector2d compute_dmbar(const Matrix3d &S, const Vector3d &dmu, double epsilon) {// 
+Vector2d compute_dmbar(const Matrix3d &S, const Vector3d &dmu, double epsilon) {  //
     // how to efficiently assert that abs(S(2,2)) > eps during refinement cycles?
     double S22_inv = 1.0 / S(2, 2);
     Vector2d A = dmu.block<2, 1>(0, 0);
-    Vector2d D = -S.block<2, 1>(0, 2) * S22_inv * dmu(2,0);
+    Vector2d D = -S.block<2, 1>(0, 2) * S22_inv * dmu(2, 0);
 
     return A + D;
 }
 
-
-ConditionalDistributionCrystalRefine::ConditionalDistributionCrystalRefine(double norm_s0,
-                                                 const Vector3d &mu,
-                                                 const std::vector<Vector3d> &dmu,
-                                                 const Matrix3d &S)
-    : mu_(mu), dmu_(dmu), S_(S){
+ConditionalDistributionCrystalRefine::ConditionalDistributionCrystalRefine(
+  double norm_s0,
+  const Vector3d &mu,
+  const std::vector<Vector3d> &dmu,
+  const Matrix3d &S)
+    : mu_(mu), dmu_(dmu), S_(S) {
     dmbar_.resize(dmu_.size());
     Matrix2d S11 = S.block<2, 2>(0, 0);
     Eigen::Vector2d S12 = S.block<2, 1>(0, 2);
@@ -59,14 +59,14 @@ double ConditionalDistributionCrystalRefine::epsilon() const {
     return epsilon_;
 }
 
-const MuDerivativeVectors &ConditionalDistributionCrystalRefine::first_derivatives_of_mean() const {
+const MuDerivativeVectors &
+ConditionalDistributionCrystalRefine::first_derivatives_of_mean() const {
     return dmbar_;
 }
 
-
 ReflectionLikelihoodCrystalRefine::ReflectionLikelihoodCrystalRefine(
   SSXCrystalModelRefineCrystal &model,
-  Eigen::Matrix3d& A,
+  Eigen::Matrix3d &A,
   const Eigen::Vector3d &s0,
   const Eigen::Vector3d &sp,
   const Eigen::Vector3i &h,
@@ -85,18 +85,18 @@ ReflectionLikelihoodCrystalRefine::ReflectionLikelihoodCrystalRefine(
       R_(compute_change_of_basis_operation(s0, sp)),
       mobs_(mobs),
       mu_(R_ * (s0_ + r_)),
-      S_(R_ * model_.Mparam().sigma() * R_.transpose()), // fixed during refinement
+      S_(R_ * model_.Mparam().sigma() * R_.transpose()),  // fixed during refinement
       // dS is zero for fixed M model
       dmu_(rotate_vec3_double(R_, model_.calc_dr_dp(h_))),
       conditional_(norm_s0_, mu_, dmu_, S_) {}
 
-const ConditionalDistributionCrystalRefine &ReflectionLikelihoodCrystalRefine::conditional() const {
+const ConditionalDistributionCrystalRefine &
+ReflectionLikelihoodCrystalRefine::conditional() const {
     return conditional_;
 }
 const Vector2d &ReflectionLikelihoodCrystalRefine::mobs() const {
     return mobs_;
 }
-
 
 void ReflectionLikelihoodCrystalRefine::update() {
     A_ = model_.Uparam().get_state() * model_.Bparam().get_state();

@@ -15,10 +15,10 @@
 
 #include "../fisher_scoring_max_likelihood.hpp"
 #include "../max_likelihood_target.hpp"
+#include "../model.hpp"
 #include "../mosaicity_parameterisation.hpp"
 #include "../reflection_likelihood.hpp"
 #include "../ssx_integrate.hpp"
-#include "../model.hpp"
 #include "integrator/sigma_estimation.hpp"
 
 using Matrix3d = Eigen::Matrix3d;

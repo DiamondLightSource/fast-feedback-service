@@ -1,8 +1,9 @@
 #include "reflection_likelihood.hpp"
-#include "model.hpp"
 
 #include <Eigen/Dense>
 #include <cmath>
+
+#include "model.hpp"
 
 /*
 This is the per-reflection calculation code.
@@ -33,15 +34,13 @@ Vector2d compute_dmbar(const Matrix3d &S, const Matrix3d &dS, double epsilon) {
 }
 
 MDerivativeMatrices rotate_mat3_double(const Eigen::Matrix3d &R,
-                                      const MDerivativeMatrices &A) {
+                                       const MDerivativeMatrices &A) {
     MDerivativeMatrices result;
     for (std::size_t i = 0; i < A.size(); ++i) {
         result[i] = R * A[i] * R.transpose();
     }
     return result;
 }
-
-
 
 namespace {
 
@@ -51,13 +50,11 @@ Eigen::Matrix3d compute_S(const Simple6MosaicityParameterisation &model,
 }
 
 MDerivativeMatrices compute_dS(const Simple6MosaicityParameterisation &model,
-                              const Eigen::Matrix3d &R) {
+                               const Eigen::Matrix3d &R) {
     return rotate_mat3_double(R, model.first_derivatives());
 }
 
-
 }  // namespace
-
 
 ConditionalDistribution::ConditionalDistribution(double norm_s0,
                                                  const Vector3d &mu,
@@ -107,15 +104,14 @@ const MuDerivativeVectors &ConditionalDistribution::first_derivatives_of_mean() 
     return dmbar_;
 }
 
-ReflectionLikelihood::ReflectionLikelihood(
-  SSXCrystalModel &model,
-  Eigen::Matrix3d& A,
-  const Eigen::Vector3d &s0,
-  const Eigen::Vector3d &sp,
-  const Eigen::Vector3i &h,
-  double ctot,
-  const Eigen::Vector2d &mobs,
-  const Eigen::Matrix2d &sobs)
+ReflectionLikelihood::ReflectionLikelihood(SSXCrystalModel &model,
+                                           Eigen::Matrix3d &A,
+                                           const Eigen::Vector3d &s0,
+                                           const Eigen::Vector3d &sp,
+                                           const Eigen::Vector3i &h,
+                                           double ctot,
+                                           const Eigen::Vector2d &mobs,
+                                           const Eigen::Matrix2d &sobs)
     : model_(model),
       A_(A),
       h_(h.cast<double>()),
@@ -130,7 +126,7 @@ ReflectionLikelihood::ReflectionLikelihood(
       mu_(R_ * (s0_ + r_)),
       S_(compute_S(model_.Mparam(), R_)),
       dS_(compute_dS(model_.Mparam(), R_)),
-      conditional_(norm_s0_, mu_, S_, dS_){}
+      conditional_(norm_s0_, mu_, S_, dS_) {}
 
 const ConditionalDistribution &ReflectionLikelihood::conditional() const {
     return conditional_;

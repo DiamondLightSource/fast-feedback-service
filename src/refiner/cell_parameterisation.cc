@@ -1,6 +1,8 @@
 
-#include <gemmi/symmetry.hpp>
 #include "refiner/cell_parameterisation.hpp"
+
+#include <gemmi/symmetry.hpp>
+
 #include "refiner/cell_constraints.hpp"
 
 double acos_deg(double x) {
@@ -196,30 +198,25 @@ std::vector<Matrix3d> calc_dB_dg(BG Bconverter) {
     return gradients;
 }
 
-std::vector<Matrix3d> dB_dp(
-    BG const& converter,
-    SymmetryConstraint const& constraint ){
-        auto dB_dg = calc_dB_dg(converter);
+std::vector<Matrix3d> dB_dp(BG const &converter, SymmetryConstraint const &constraint) {
+    auto dB_dg = calc_dB_dg(converter);
 
     std::vector<Matrix3d> result(constraint.n_independent_params());
 
-    for (auto& m : result) {
+    for (auto &m : result) {
         m.setZero();
     }
 
     for (int r = 0; r < 3; ++r) {
         for (int c = 0; c < 3; ++c) {
-            std::array<double,6> grads;
+            std::array<double, 6> grads;
             for (int g = 0; g < 6; ++g) {
-                grads[g] = dB_dg[g](r,c);
+                grads[g] = dB_dg[g](r, c);
             }
             auto indep = constraint.independent_gradients(grads);
 
-            for (size_t p = 0;
-                 p < indep.size();
-                 ++p) {
-
-                result[p](r,c) = indep[p];
+            for (size_t p = 0; p < indep.size(); ++p) {
+                result[p](r, c) = indep[p];
             }
         }
     }
@@ -237,13 +234,13 @@ class SymmetrizeReduceEnlarge {
     Matrix3d backward_orientation(std::vector<double> independent);
     std::vector<Matrix3d> forward_gradients();
 
-    SymmetrizeReduceEnlarge(const SymmetrizeReduceEnlarge&) = delete;
+    SymmetrizeReduceEnlarge(const SymmetrizeReduceEnlarge &) = delete;
 
-    SymmetrizeReduceEnlarge& operator=(const SymmetrizeReduceEnlarge&) = delete;
+    SymmetrizeReduceEnlarge &operator=(const SymmetrizeReduceEnlarge &) = delete;
 
-    SymmetrizeReduceEnlarge(SymmetrizeReduceEnlarge&&) = default;
+    SymmetrizeReduceEnlarge(SymmetrizeReduceEnlarge &&) = default;
 
-    SymmetrizeReduceEnlarge& operator=(SymmetrizeReduceEnlarge&&) = default;
+    SymmetrizeReduceEnlarge &operator=(SymmetrizeReduceEnlarge &&) = default;
 
   private:
     Matrix3d orientation_{};
@@ -254,39 +251,39 @@ class SymmetrizeReduceEnlarge {
 SymmetrizeReduceEnlarge::SymmetrizeReduceEnlarge(gemmi::SpaceGroup space_group) {
     char centring;
     switch (space_group.crystal_system()) {
-        case gemmi::CrystalSystem::Triclinic:
-            constraint_ = std::make_unique<TriclinicConstraint>();
-            break;
+    case gemmi::CrystalSystem::Triclinic:
+        constraint_ = std::make_unique<TriclinicConstraint>();
+        break;
 
-        case gemmi::CrystalSystem::Monoclinic:
-            constraint_ = std::make_unique<MonoclinicConstraint>();
-            break;
+    case gemmi::CrystalSystem::Monoclinic:
+        constraint_ = std::make_unique<MonoclinicConstraint>();
+        break;
 
-        case gemmi::CrystalSystem::Orthorhombic:
-            constraint_ = std::make_unique<OrthorhombicConstraint>();
-            break;
+    case gemmi::CrystalSystem::Orthorhombic:
+        constraint_ = std::make_unique<OrthorhombicConstraint>();
+        break;
 
-        case gemmi::CrystalSystem::Tetragonal:
-            constraint_ = std::make_unique<TetragonalConstraint>();
-            break;
+    case gemmi::CrystalSystem::Tetragonal:
+        constraint_ = std::make_unique<TetragonalConstraint>();
+        break;
 
-        case gemmi::CrystalSystem::Hexagonal:
+    case gemmi::CrystalSystem::Hexagonal:
+        constraint_ = std::make_unique<HexagonalConstraint>();
+        break;
+
+    case gemmi::CrystalSystem::Trigonal:
+        centring = std::toupper(space_group.centring_type());
+        if (centring == 'R') {
+            constraint_ = std::make_unique<RhombohedralConstraint>();
+        } else {
+            // P3, P31, P312, etc.
             constraint_ = std::make_unique<HexagonalConstraint>();
-            break;
+        }
+        break;
 
-        case gemmi::CrystalSystem::Trigonal:
-            centring = std::toupper(space_group.centring_type());
-            if (centring == 'R') {
-                constraint_ = std::make_unique<RhombohedralConstraint>();
-            } else {
-                // P3, P31, P312, etc.
-                constraint_ = std::make_unique<HexagonalConstraint>();
-            }
-            break;
-
-        case gemmi::CrystalSystem::Cubic:
-            constraint_ = std::make_unique<CubicConstraint>();
-            break;
+    case gemmi::CrystalSystem::Cubic:
+        constraint_ = std::make_unique<CubicConstraint>();
+        break;
     }
 }
 
@@ -330,7 +327,8 @@ void CellParameterisation::compose() {
 }
 
 CellParameterisation::CellParameterisation(const Crystal &crystal)
-    : B_(crystal.get_B_matrix()), SRE(std::make_unique<SymmetrizeReduceEnlarge>(crystal.get_space_group())) {
+    : B_(crystal.get_B_matrix()),
+      SRE(std::make_unique<SymmetrizeReduceEnlarge>(crystal.get_space_group())) {
     SRE->set_orientation(B_);
     std::vector<double> X = SRE->forward_independent_parameters();
     n_params_ = X.size();

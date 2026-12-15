@@ -330,7 +330,11 @@ def run(args=None):
         "--min-spots", type=int, default=10, help="Only attempt indexing on"
     )
     parser.add_argument(
-        "--space-group", "-sg", type=str, default="P1", help="Space group lattice constraints to apply."
+        "--space-group",
+        "-sg",
+        type=str,
+        default="P1",
+        help="Space group lattice constraints to apply.",
     )
     parser.add_argument(
         "--min-n-indexed",

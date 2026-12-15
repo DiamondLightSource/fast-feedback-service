@@ -3,8 +3,8 @@
 #include <Eigen/Core>
 #include <array>
 
-#include "mosaicity_parameterisation.hpp"
 #include "model.hpp"
+#include "mosaicity_parameterisation.hpp"
 #include "predictor/predict.hpp"  // For compute_change_of_basis_op
 
 using Vector2d = Eigen::Vector2d;
@@ -18,7 +18,6 @@ using DerivativeMatrices = std::vector<Eigen::Matrix3d>;
 using DerivativeVectors = std::vector<Vector3d>;
 using SigmaDerivativeMatrices = std::vector<Matrix2d>;
 using MuDerivativeVectors = std::vector<Vector2d>;
-
 
 class ConditionalDistribution {
   public:
@@ -34,7 +33,6 @@ class ConditionalDistribution {
     const SigmaDerivativeMatrices &first_derivatives_of_sigma() const;
 
     const MuDerivativeVectors &first_derivatives_of_mean() const;
-
 
   private:
     Vector3d mu_;
@@ -59,7 +57,7 @@ class ReflectionLikelihood {
                          const Eigen::Vector3i &h,
                          double ctot,
                          const Vector2d &mobs,
-                         const Matrix2d &sobs); // M is free, crystal is fixed
+                         const Matrix2d &sobs);  // M is free, crystal is fixed
 
     void update();
 

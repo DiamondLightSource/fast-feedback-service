@@ -6,8 +6,7 @@
 #include "mosaicity_parameterisation.hpp"
 #include "reflection_likelihood.hpp"
 
-std::vector<double> damp_outlier_intensity_weights(
-  const std::vector<double> &values) {
+std::vector<double> damp_outlier_intensity_weights(const std::vector<double> &values) {
     if (values.empty()) {
         return {};
     }
@@ -168,7 +167,6 @@ FisherMatrix MaximumLikelihoodTarget::fisher_information() const {
 
     return I;
 }
-
 
 MaximumLikelihoodTargetRefineCrystal::MaximumLikelihoodTargetRefineCrystal(
   SSXCrystalModelRefineCrystal &model,

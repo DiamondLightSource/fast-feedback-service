@@ -134,7 +134,8 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
           .default_value<std::string>("glm");
         add_argument("--space-group", "-sg")
           .help(
-            "Space group to apply to the crystal - lattice constraints will be imposed during cell refinement.")
+            "Space group to apply to the crystal - lattice constraints will be imposed "
+            "during cell refinement.")
           .default_value<std::string>("");
         add_argument("--min-reflections")
           .help("Minimum number of reflections needed for crystal refinement.")
@@ -169,8 +170,6 @@ int main(int argc, char **argv) {
         logger.info("Auto-selected {} CPU threads", num_cpu_threads);
     }
     logger.info("Running with {} CPU threads", num_cpu_threads);
-
-    
 
     // Guard against missing files
     if (!std::filesystem::exists(reflection_file)) {
@@ -276,14 +275,13 @@ int run(SSXIntegratorArgumentParser &parser,
 
     gemmi::SpaceGroup space_group;
     std::string space_group_str = parser.get<std::string>("space-group");
-    if (space_group_str.size() > 0){
-      try {
-        space_group = *gemmi::find_spacegroup_by_name(space_group_str);
-      } catch (std::exception &ex){
-        logger.error("Failed to parse space_group: error {}",
-                      ex.what());
-          return 1;
-      }
+    if (space_group_str.size() > 0) {
+        try {
+            space_group = *gemmi::find_spacegroup_by_name(space_group_str);
+        } catch (std::exception &ex) {
+            logger.error("Failed to parse space_group: error {}", ex.what());
+            return 1;
+        }
     }
     uint32_t min_reflections = parser.get<uint32_t>("min-reflections");
 
@@ -306,9 +304,9 @@ int run(SSXIntegratorArgumentParser &parser,
             continue;
         }
         std::string identifier = expt.identifier();
-        Crystal& this_crystal = expt.crystal();
-        if (space_group_str.size() > 0){
-          this_crystal.set_space_group(space_group);
+        Crystal &this_crystal = expt.crystal();
+        if (space_group_str.size() > 0) {
+            this_crystal.set_space_group(space_group);
         }
         int image_no = expt.scan().get_image_range()[0] - 1;
         max_img_no = std::max(max_img_no, image_no);
@@ -371,7 +369,7 @@ int run(SSXIntegratorArgumentParser &parser,
                         reflections_in_image[image_no] = n;
                         num_reflections += n;
                     }
-                    Crystal& this_crystal = identifier_to_crystal_model[identifier];
+                    Crystal &this_crystal = identifier_to_crystal_model[identifier];
                     // make mdspans of data
                     auto xyzobs_px_ = table.column<double>("xyzobs.px.value");
                     if (!xyzobs_px_.has_value()) {
@@ -461,12 +459,8 @@ int run(SSXIntegratorArgumentParser &parser,
                                        min_reflections,
                                        3);
                     if (model.has_value()) {
-                        std::vector<Prediction> predictions =
-                          predict_ssx(model.value(),
-                                      s0,
-                                      panel,
-                                      this_crystal,
-                                      xyzcal_px.extent(0));
+                        std::vector<Prediction> predictions = predict_ssx(
+                          model.value(), s0, panel, this_crystal, xyzcal_px.extent(0));
                         logger.info("Predicted {} reflections on image {}",
                                     predictions.size(),
                                     image_no);

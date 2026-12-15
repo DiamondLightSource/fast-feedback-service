@@ -15,7 +15,9 @@ class OrientationParameterisation {
     void set_params(std::vector<double> p);
     Matrix3d get_state() const;
     std::vector<Matrix3d> get_dS_dp() const;
-    std::size_t n_params() const {return n_params_;}
+    std::size_t n_params() const {
+        return n_params_;
+    }
 
   private:
     std::vector<double> params = {0.0, 0.0, 0.0};

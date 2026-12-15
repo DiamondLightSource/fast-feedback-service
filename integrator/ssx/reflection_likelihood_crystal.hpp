@@ -2,8 +2,9 @@
 
 #include <Eigen/Core>
 #include <array>
-#include "mosaicity_parameterisation.hpp"
+
 #include "model.hpp"
+#include "mosaicity_parameterisation.hpp"
 #include "predictor/predict.hpp"  // For compute_change_of_basis_op
 
 using Vector2d = Eigen::Vector2d;
@@ -21,9 +22,9 @@ using MuDerivativeVectors = std::vector<Vector2d>;
 class ConditionalDistributionCrystalRefine {
   public:
     ConditionalDistributionCrystalRefine(double norm_s0,
-                            const Vector3d &mu,
-                            const std::vector<Vector3d> &dmu,
-                            const Matrix3d &S);
+                                         const Vector3d &mu,
+                                         const std::vector<Vector3d> &dmu,
+                                         const Matrix3d &S);
 
     const Vector2d &mean() const;
     const Matrix2d &sigma() const;
@@ -46,14 +47,15 @@ class ConditionalDistributionCrystalRefine {
 
 class ReflectionLikelihoodCrystalRefine {
   public:
-    ReflectionLikelihoodCrystalRefine(SSXCrystalModelRefineCrystal &model,
-                         Matrix3d &A,
-                         const Vector3d &s0,
-                         const Vector3d &sp,
-                         const Eigen::Vector3i &h,
-                         double ctot,
-                         const Vector2d &mobs,
-                         const Matrix2d &sobs); // mosaicity is fixed, crystal is free
+    ReflectionLikelihoodCrystalRefine(
+      SSXCrystalModelRefineCrystal &model,
+      Matrix3d &A,
+      const Vector3d &s0,
+      const Vector3d &sp,
+      const Eigen::Vector3i &h,
+      double ctot,
+      const Vector2d &mobs,
+      const Matrix2d &sobs);  // mosaicity is fixed, crystal is free
 
     void update();
 

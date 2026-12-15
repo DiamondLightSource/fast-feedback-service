@@ -1,7 +1,8 @@
 #include "fisher_scoring_max_likelihood.hpp"
 
 template <typename Model, typename Target>
-double FisherScoringMaximumLikelihood<Model, Target>::log_likelihood(const ParameterVector &x) {
+double FisherScoringMaximumLikelihood<Model, Target>::log_likelihood(
+  const ParameterVector &x) {
     model_.set_parameters(x);
 
     target_.update();
@@ -10,7 +11,8 @@ double FisherScoringMaximumLikelihood<Model, Target>::log_likelihood(const Param
 }
 
 template <typename Model, typename Target>
-ParameterVector FisherScoringMaximumLikelihood<Model, Target>::score(const ParameterVector &x) {
+ParameterVector FisherScoringMaximumLikelihood<Model, Target>::score(
+  const ParameterVector &x) {
     model_.set_parameters(x);
 
     target_.update();
@@ -20,7 +22,8 @@ ParameterVector FisherScoringMaximumLikelihood<Model, Target>::score(const Param
 
 template <typename Model, typename Target>
 std::pair<ParameterVector, FisherMatrix>
-FisherScoringMaximumLikelihood<Model, Target>::score_and_fisher_information(const ParameterVector &x) {
+FisherScoringMaximumLikelihood<Model, Target>::score_and_fisher_information(
+  const ParameterVector &x) {
     model_.set_parameters(x);
 
     target_.update();
@@ -46,10 +49,11 @@ ParameterVector FisherScoringMaximumLikelihood<Model, Target>::solve_update_equa
 }
 
 template <typename Model, typename Target>
-double FisherScoringMaximumLikelihood<Model, Target>::line_search(const ParameterVector &x,
-                                                   const ParameterVector &p,
-                                                   double tau,
-                                                   double delta) {
+double FisherScoringMaximumLikelihood<Model, Target>::line_search(
+  const ParameterVector &x,
+  const ParameterVector &p,
+  double tau,
+  double delta) {
     const double fa = -log_likelihood(x);
 
     const double min_delta = tolerance_ / std::max(1.0, p.norm());
@@ -160,10 +164,7 @@ void FisherScoringMaximumLikelihood<Model, Target>::solve() {
     target_.update();
 }
 
-template class FisherScoringMaximumLikelihood<
-    SSXCrystalModel,
-    MaximumLikelihoodTarget>;
+template class FisherScoringMaximumLikelihood<SSXCrystalModel, MaximumLikelihoodTarget>;
 
-template class FisherScoringMaximumLikelihood<
-    SSXCrystalModelRefineCrystal,
-    MaximumLikelihoodTargetRefineCrystal>;
+template class FisherScoringMaximumLikelihood<SSXCrystalModelRefineCrystal,
+                                              MaximumLikelihoodTargetRefineCrystal>;

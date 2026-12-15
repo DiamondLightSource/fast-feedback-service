@@ -23,14 +23,15 @@ std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
   mdspan_type<const double> &mobs,
   const Eigen::Vector3d &s0,
   const Panel &panel,
-  Crystal& crystal,
-  uint32_t min_reflections=10, // needs to be at least greater than n_params - which is 9 for cell refinement in triclinic
-  std::size_t n_cycles=3);
+  Crystal &crystal,
+  uint32_t min_reflections =
+    10,  // needs to be at least greater than n_params - which is 9 for cell refinement in triclinic
+  std::size_t n_cycles = 3);
 
 std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &model,
                                     const Vector3d &s0,
                                     const Panel &panel,
-                                    const Crystal& crystal,
+                                    const Crystal &crystal,
                                     const int nobs);
 
 /*void ssx_integrate(mdspan_type<const double> &xyzcal_px,
