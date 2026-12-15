@@ -41,15 +41,9 @@ class MaximumLikelihoodTarget {
         return data_;
     }
 
-
   private:
     SSXCrystalModel &model_;
-
     ReflectionList data_;
-
-    /*static std::vector<double> damp_outlier_intensity_weights(
-      const std::vector<double> &values);*/
-
 };
 
 class MaximumLikelihoodTargetRefineCrystal {
@@ -87,13 +81,8 @@ class MaximumLikelihoodTargetRefineCrystal {
         return data_;
     }
 
-
   private:
     SSXCrystalModelRefineCrystal &model_;
-
     ReflectionListRefineCrystal data_;
-
-    /*static std::vector<double> damp_outlier_intensity_weights(
-      const std::vector<double> &values);*/
 };
 

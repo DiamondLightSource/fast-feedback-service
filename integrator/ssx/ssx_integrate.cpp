@@ -4,7 +4,6 @@
 #include <math/math_utils.cuh>
 #include <mdspan/mdspan.hpp>
 #include <vector>
-#include <tuple>
 
 #include "ffs_logger.hpp"
 #include "fisher_scoring_max_likelihood.hpp"
@@ -23,7 +22,7 @@ using mdspan_type = Kokkos::mdspan<T, Kokkos::dextents<size_t, 2>>;
 The input vectors are typically short (<100 values),
 as they are the data for successfully indexed spots.
 */
-std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mosaicity(
+std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
   mdspan_type<const double> &xyzcal_px,
   mdspan_type<const double> &xyzobs_px,
   mdspan_type<const double> &covariances,
@@ -144,7 +143,7 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
 
       model.Mparam().set_parameters(model3.Mparam().parameters());
     }
-    return std::make_tuple(model.Mparam(), refined_A);
+    return model.Mparam();
 
 }
 

@@ -146,7 +146,6 @@ ParameterVector ReflectionLikelihoodCrystalRefine::first_derivatives() const {
     // Conditional
     const Matrix2d &Sbar = conditional_.sigma();
     const Vector2d &mubar = conditional_.mean();
-    //const SigmaDerivativeMatrices &dSbar = conditional_.first_derivatives_of_sigma();
     const MuDerivativeVectors &dmbar = conditional_.first_derivatives_of_mean();
     const Matrix2d Sbar_inv = Sbar.inverse();
 

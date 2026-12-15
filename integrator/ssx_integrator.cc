@@ -448,7 +448,7 @@ int run(SSXIntegratorArgumentParser &parser,
 
                     // refine predict
                     // Just pass in crystal, then don't need to return?
-                    std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> model =
+                    std::optional<Simple6MosaicityParameterisation> model =
                       refine_mosaicity(xyzcal_px,
                                        xyzobs_px,
                                        covariances,
@@ -461,15 +461,8 @@ int run(SSXIntegratorArgumentParser &parser,
                                        min_reflections,
                                        3);
                     if (model.has_value()) {
-                        const auto &M = std::get<0>(*model);
-                        //const auto &A = std::get<1>(*model);
-                        //std::tuple<Simple6MosaicityParameterisation, Matrix3d> M_and_A = model.value();
-                        //this_crystal.set_A_matrix(A);
-                        //Crystal new_xtal(A, *gemmi::find_spacegroup_by_name(space_group));
-                        //identifier_to_crystal_model[identifier] = new_xtal;
-                        //Simple6MosaicityParameterisation M = M_and_A[0];
                         std::vector<Prediction> predictions =
-                          predict_ssx(M,
+                          predict_ssx(model.value(),
                                       s0,
                                       panel,
                                       this_crystal,
@@ -481,7 +474,7 @@ int run(SSXIntegratorArgumentParser &parser,
                             std::lock_guard<std::mutex> lock(predictions_mutex);
                             (*predictions_mapptr)[image_no] = std::move(predictions);
                             std::lock_guard<std::mutex> lock2(models_mutex);
-                            (*models_mapptr)[image_no] = std::move(M);
+                            (*models_mapptr)[image_no] = std::move(model.value());
                         }
                     } else {
                         logger.info("Unable to refine mosaicity model for image {}",
