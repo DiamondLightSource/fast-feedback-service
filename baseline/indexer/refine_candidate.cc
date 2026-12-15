@@ -132,6 +132,7 @@ double refine_indexing_candidate(Crystal &crystal,
     DetectorParameterisation d_param = target.detector_parameterisation();
     std::vector<double> dparams = d_param.get_params();
 
+    // Note fixed size assuming P1 refinement
     std::copy(beamparams.begin(), beamparams.end(), x.data());
     std::copy(uparams.begin(), uparams.end(), x.data() + 3);
     std::copy(cellparams.begin(), cellparams.end(), x.data() + 6);
