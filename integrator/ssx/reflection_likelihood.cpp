@@ -58,36 +58,6 @@ MDerivativeMatrices compute_dS(const Simple6MosaicityParameterisation &model,
 
 }  // namespace
 
-/*class ReflectionModelState {
-
-    public:
-    ReflectionModelState(SSXCrystalModel& model, const Vector3d& s0, Vector3d& h){
-        if (!model.is_crystal_fixed()){
-            n_params += 3; // orientation
-            n_params += model.Bparam().get_params().size();
-        }
-        if (!model.is_mosaicity_fixed()){
-            n_params += 6;
-        }
-        dr_dp.resize(n_params);
-        ds_dp.resize(n_params);
-        update();
-    }
-
-    void update(){
-        if (!model.is_crystal_fixed()){
-            Matrix3d A = model_.Uparam().get_state() * model_.Bparam().get_state();
-            r = A * h;
-        }
-        // now iterate through parameterisation objects and update dr, and ds
-    }
-
-    private:
-    std::vector<Vector3d> dr_dp;
-    std::vector<Matrix3d> ds_dp;
-    std::size_t n_params = 0;
-    Vector3d r;
-}*/
 
 ConditionalDistribution::ConditionalDistribution(double norm_s0,
                                                  const Vector3d &mu,

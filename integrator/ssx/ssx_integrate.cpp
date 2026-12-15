@@ -5,7 +5,6 @@
 #include <mdspan/mdspan.hpp>
 #include <vector>
 #include <tuple>
-#include <iostream>
 
 #include "ffs_logger.hpp"
 #include "fisher_scoring_max_likelihood.hpp"

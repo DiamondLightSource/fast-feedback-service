@@ -18,8 +18,6 @@ Vector2d compute_dmbar(const Matrix3d &S, const Vector3d &dmu, double epsilon) {
     // how to efficiently assert that abs(S(2,2)) > eps during refinement cycles?
     double S22_inv = 1.0 / S(2, 2);
     Vector2d A = dmu.block<2, 1>(0, 0);
-    //Vector2d B = dS.block<2, 1>(0, 2) * (S22_inv * epsilon);
-    //Vector2d C = -S.block<2, 1>(0, 2) * (S22_inv * dS(2, 2) * S22_inv * epsilon);
     Vector2d D = -S.block<2, 1>(0, 2) * S22_inv * dmu(2,0);
 
     return A + D;
@@ -31,8 +29,6 @@ ConditionalDistributionCrystalRefine::ConditionalDistributionCrystalRefine(doubl
                                                  const std::vector<Vector3d> &dmu,
                                                  const Matrix3d &S)
     : mu_(mu), dmu_(dmu), S_(S){
-    // S is const
-    //dSbar_.resize(dS_.size());
     dmbar_.resize(dmu_.size());
     Matrix2d S11 = S.block<2, 2>(0, 0);
     Eigen::Vector2d S12 = S.block<2, 1>(0, 2);
@@ -46,12 +42,8 @@ ConditionalDistributionCrystalRefine::ConditionalDistributionCrystalRefine(doubl
     mubar_ = mu1 + S12 * (epsilon_ / S22);
     Sbar_ = S11 - (S12 / S22) * S21;
 
-    /*for (std::size_t i = 0; i < dSbar_.size(); ++i) {
-        dSbar_[i] = compute_dSbar(S_, dS_[i]);
-    }*/
     for (std::size_t i = 0; i < dmbar_.size(); ++i) {
         dmbar_[i] = compute_dmbar(S_, dmu_[i], epsilon_);
-        //dmbar_[i] = compute_dmbar(S_, dS_[i], epsilon_);
     }
 }
 
@@ -67,27 +59,10 @@ double ConditionalDistributionCrystalRefine::epsilon() const {
     return epsilon_;
 }
 
-/*const XtalDerivativeMatrices &ConditionalDistributionCrystalRefine::first_derivatives_of_sigma()
-  const {
-    return dSbar_;
-}*/
-
 const MuDerivativeVectors &ConditionalDistributionCrystalRefine::first_derivatives_of_mean() const {
     return dmbar_;
 }
 
-
-/*MDerivativeMatrices compute_dS(const Simple6MosaicityParameterisation &model,
-                              const Eigen::Matrix3d &R) {
-    return rotate_mat3_double(R, model.first_derivatives());
-}*/
-
-/*MDerivativeMatrices compute_dmu(const SSXCrystalModel &model,
-                              const Eigen::Matrix3d &R,
-                            const Vector3d& h) {
-    std::vector<Vector3d> dr_dp = ;
-    return rotate_mat3_double(R, model.calc_dr_dp(h));
-}*/
 
 ReflectionLikelihoodCrystalRefine::ReflectionLikelihoodCrystalRefine(
   SSXCrystalModelRefineCrystal &model,
@@ -122,10 +97,6 @@ const Vector2d &ReflectionLikelihoodCrystalRefine::mobs() const {
     return mobs_;
 }
 
-/*Eigen::Matrix3d compute_S(const Simple6MosaicityParameterisation &model,
-                          const Eigen::Matrix3d &R) {
-    return R * model.sigma() * R.transpose();
-}*/
 
 void ReflectionLikelihoodCrystalRefine::update() {
     A_ = model_.Uparam().get_state() * model_.Bparam().get_state();
@@ -184,17 +155,12 @@ ParameterVector ReflectionLikelihoodCrystalRefine::first_derivatives() const {
 
     // Use ctot as weights for marginal and conditional components
     // Precalculate a few things.
-    //const Matrix2d I = Matrix2d::Identity();
-    //const Matrix2d V1 = sobs_ + c_d * c_d.transpose();
-    //const Matrix2d V2 = I - Sbar_inv * V1;
     const Vector2d Sbar_inv_cd = Sbar_inv * c_d;
     ParameterVector U_vec = ParameterVector::Zero(model_.n_params());
-    //ParameterVector V_vec = ParameterVector::Zero(model_.n_params());
     ParameterVector W_vec = ParameterVector::Zero(model_.n_params());
 
     for (std::size_t i = 0; i < dmbar.size(); ++i) {
         U_vec(i) = -2.0 * ctot_ * S22_inv * epsilon * dmu_[i](2);
-        //V_vec(i) = ctot_ * (Sbar_inv * dSbar[i] * V2).trace();
         //W_vec(i) = -2.0 * ctot_ * (Sbar_inv * (c_d * dmbar[i].transpose())).trace();
         W_vec(i) = -2.0 * ctot_ * dmbar[i].dot(Sbar_inv_cd);  // Using tr(AuvT) = vTau
     }
@@ -205,19 +171,12 @@ FisherMatrix ReflectionLikelihoodCrystalRefine::fisher_information() const {
     const double S22 = S_(2, 2);
     const double S22_inv = 1.0 / S22;
     const Matrix2d &Sbar = conditional_.sigma();
-    //const SigmaDerivativeMatrices &dSbar = conditional_.first_derivatives_of_sigma();
     const MuDerivativeVectors &dmbar = conditional_.first_derivatives_of_mean();
     const Matrix2d Sbar_inv = Sbar.inverse();
     FisherMatrix I = FisherMatrix::Zero(model_.n_params(), model_.n_params());
 
     for (std::size_t j = 0; j < dmbar.size(); ++j) {
-        //const double dS22_j = dS_[j](2, 2);
         for (std::size_t i = 0; i < dmbar.size(); ++i) {
-            //const double dS22_i = dS_[i](2, 2);
-            // Marginal contribution
-            //const double U = S22_inv * dS22_j * S22_inv * dS22_i;
-            // Conditional covariance contribution
-            //const double V = (Sbar_inv * dSbar[j] * Sbar_inv * dSbar[i]).trace();
             // Conditional mean contribution
             const double W = 2.0 * (Sbar_inv * dmbar[i] * dmbar[j].transpose()).trace();
             const double X = 2.0 * dmu_[i](2) * dmu_[j](2) * S22_inv;

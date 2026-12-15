@@ -35,14 +35,12 @@ class ConditionalDistributionCrystalRefine {
     Vector3d mu_;
     std::vector<Vector3d> dmu_;
     Matrix3d S_;
-    //MDerivativeMatrices dS_;
 
     double epsilon_;
 
     Vector2d mubar_;
     Matrix2d Sbar_;
 
-    //SigmaDerivativeMatrices dSbar_;
     MuDerivativeVectors dmbar_;
 };
 
@@ -90,7 +88,6 @@ class ReflectionLikelihoodCrystalRefine {
     Vector3d mu_;
     Matrix3d S_;
 
-    //MDerivativeMatrices dS_;
     std::vector<Vector3d> dmu_;
 
     ConditionalDistributionCrystalRefine conditional_;
