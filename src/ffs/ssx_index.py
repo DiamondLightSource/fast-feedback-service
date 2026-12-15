@@ -83,6 +83,7 @@ class GPUIndexer:
         self.min_spots = min_spots
         self.min_n_indexed = min_n_indexed
         self.outlier_algorithm = outlier_algorithm
+        self.space_group = "P1"
 
     @property
     def cell(self):

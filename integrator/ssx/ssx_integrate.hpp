@@ -24,7 +24,8 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
   mdspan_type<const double> &mobs,
   const Eigen::Vector3d &s0,
   const Panel &panel,
-  Crystal& crystal);
+  Crystal& crystal,
+  std::size_t n_cycles=3);
 
 std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &model,
                                     const Vector3d &s0,

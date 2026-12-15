@@ -331,15 +331,15 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
 
     # Expected n refls are not ground truth values - just use to catch unexpected changes
     # from current state
-    expected_n_refls = [1284, 1796]
-    expected_mean_intensity = [2.131, 0.784]
+    expected_n_refls = [1284, 1796,0,0]
+    expected_mean_intensity = [2.131, 0.784,0,0]
     with h5py.File(tmp_path / "integrated.refl", "r") as file:
         ids = file["/dials/processing/group_0/id"][()]
         intensities = file["/dials/processing/group_0/intensity.sum.value"][()]
         #assert ids.size == 3080
-        assert set(ids) == set(range(0, 2))  # only 2 indexed images are integrated.
+        assert set(ids) == set(range(0, 4))  # only 2 indexed images are integrated.
         for id_, n_expected, I_expected in zip(
-            range(0, 2), expected_n_refls, expected_mean_intensity
+            range(0, 4), expected_n_refls, expected_mean_intensity
         ):
             n_this = ids[ids == id_].size
             #assert n_this == n_expected
@@ -348,8 +348,4 @@ def test_gpu_ssx_index_integrate(dials_data, tmp_path):
             print(f"{np.mean(intensities_this)} {I_expected}")
             #assert np.mean(intensities_this) == pytest.approx(I_expected, 1e-2)
     
-    with open(tmp_path / "integrated.expt", "r") as f:
-        expts = json.load(f)
-        crystals = expts["crystal"]
-        print(crystals)
     assert 0

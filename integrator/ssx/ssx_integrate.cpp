@@ -33,7 +33,8 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
   mdspan_type<const double> &mobs,
   const Eigen::Vector3d &s0,
   const Panel &panel,
-  Crystal &crystal) {
+  Crystal &crystal,
+  std::size_t n_cycles) {
     double max_separation = 2.0;
     // perform max separation filter
     std::vector<std::size_t> keep;
@@ -115,10 +116,8 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
         return {};
     }
 
-    Mosaicity m = model.Mparam().mosaicity();
-    double initial_volume = m.min * m.mid * m.max;
     Matrix3d refined_A;
-    for (int i=0;i<3;++i){
+    for (std::size_t i=0;i<n_cycles;++i){
       crystal.apply_lattice_constraints();
       SSXCrystalModelRefineCrystal model2(crystal, model.Mparam());
       MaximumLikelihoodTargetRefineCrystal target2(
@@ -144,14 +143,6 @@ std::optional<std::tuple<Simple6MosaicityParameterisation, Matrix3d>> refine_mos
       }
 
       model.Mparam().set_parameters(model3.Mparam().parameters());
-      Mosaicity m2 = model.Mparam().mosaicity();
-      double volume = m2.min * m2.mid * m2.max;
-
-      if ((initial_volume / volume) < 0.1 || (initial_volume / volume) > 10){
-        logger.info("Mosaicity refinement diverged");
-        return {};
-      }
-
     }
     return std::make_tuple(model.Mparam(), refined_A);
 

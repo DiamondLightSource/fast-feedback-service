@@ -1108,6 +1108,10 @@ int run(SSXIntegratorArgumentParser &parser,
     for (auto &expt : integrated_expts) {
         std::string identifier = expt.identifier();
         expt.set_crystal(identifier_to_crystal_model[identifier]);
+        int image_no = identifier_to_image_number[identifier];
+        Simple6MosaicityParameterisation ellipsoid_model = (*models_mapptr)[image_no];
+        EllipsoidProfileS6 dx2_model(ellipsoid_model.parameters());
+        expt.set_profile(dx2_model);
     }
     json integrated_elist_json = integrated_expts.to_json();
     std::string efile_name = "integrated.expt";
