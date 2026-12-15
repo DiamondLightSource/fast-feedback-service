@@ -1093,9 +1093,9 @@ int run(SSXIntegratorArgumentParser &parser,
     ReflectionTable success_data = integrated_data.select(success_bool);
     int n_integrated =
       success_data.column<double>("intensity.sum.value").value().extent(0);
-    if (n_integrated == 0){
-      logger.info("No crystals successfully integrated.");
-      return 0;
+    if (n_integrated == 0) {
+        logger.info("No crystals successfully integrated.");
+        return 0;
     }
     logger.info(
       "Writing {} integrated reflections to {}", n_integrated, "integrated.refl");
