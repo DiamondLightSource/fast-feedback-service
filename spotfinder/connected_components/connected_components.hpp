@@ -66,9 +66,6 @@ class Reflection3D {
         }
     }
 
-    Vector3d get_xyzobs_px_variance() const {
-        return xyzobs_px_variance;
-    }
     /**
      * @brief Calculate or retrieve cached center of mass of the 3D reflection.
      * 
@@ -106,21 +103,25 @@ class Reflection3D {
         total_intensity_cache_ = total_intensity;
         com_cached_ = true;  // Mark cache as valid
         
-        // also calculate the variance
+        return com_cache_;
+    }
+
+    Vector3d xyzobs_px_variance() const {
+        // calculate the variance
         Vector3d sum_pixels_delta_sq_ = {0.0,0.0,0.0};
         double sum_pixels_sq = 0.0;
         for (const auto &signal : signals_) {
             Vector3d dsq{std::pow((static_cast<double>(signal.x) + 0.5) - std::get<0>(com_cache_),2), 
                     std::pow((static_cast<double>(signal.y) + 0.5) - std::get<1>(com_cache_),2),
-                    std::pow(signal.z.value() + 0.5 - std::get<2>(com_cache_),2)};
+                    std::pow(signal.z + 0.5 - std::get<2>(com_cache_),2)};
             sum_pixels_delta_sq_ += dsq * signal.intensity;
             sum_pixels_sq += std::pow(signal.intensity, 2);
         }
         // mse = unbiased_variance() / sum_pixels_  + 1.0 / 12.0;
         // unbiased_variance = sum_pixels_delta_sq_ * sum_pixels_ / (pow2(sum_pixels_) - sum_pixels_sq_);
-        Vector3d unbiased_variance = sum_pixels_delta_sq_ * total_intensity / (std::pow(total_intensity,2) - sum_pixels_sq);
-        xyzobs_px_variance = (unbiased_variance / total_intensity) + Vector3d({1.0/12.0, 1.0/12.0, 1.0/12.0});
-        return com_cache_;
+        Vector3d unbiased_variance = sum_pixels_delta_sq_ * total_intensity_cache_ / (std::pow(total_intensity_cache_,2) - sum_pixels_sq);
+        Vector3d xyzobs_px_var = (unbiased_variance / total_intensity_cache_) + Vector3d{1.0/12.0, 1.0/12.0, 1.0/12.0};
+        return xyzobs_px_var;
     }
 
     /**
@@ -301,7 +302,6 @@ class Reflection3D {
     mutable bool com_cached_;
     mutable std::tuple<float, float, float> com_cache_;
     mutable double total_intensity_cache_;
-    Vector3d xyzobs_px_variance;
 
     /**
      * @brief Determines if the first signal

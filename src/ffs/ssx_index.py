@@ -38,6 +38,7 @@ class InputArrays:
     covariance: np.ndarray
     bbox: np.ndarray
     mobs: np.ndarray
+    xyz_var: np.ndarray
 
 
 class IndexedLatticeResult(BaseModel):
@@ -47,6 +48,7 @@ class IndexedLatticeResult(BaseModel):
     n_indexed: NonNegativeInt
     miller_indices: list[int] | None = None
     xyzobs_px: list[float] | None = None
+    xyzobs_mm: list[float] | None = None
     xyzcal_px: list[float] | None = None
     s1: list[float] | None = None
     delpsi: list[float] | None = None
@@ -191,6 +193,7 @@ class GPUIndexer:
                         A_matrix=ssx_index_result.A_matrix.flatten(),
                         miller_indices=ssx_index_result.miller_indices,
                         xyzobs_px=ssx_index_result.xyzobs_px,
+                        xyzobs_mm=ssx_index_result.xyzobs_mm,
                         xyzcal_px=ssx_index_result.xyzcal_px,
                         s1=ssx_index_result.s1,
                         delpsi=ssx_index_result.delpsi,
@@ -213,6 +216,7 @@ class OutputAggregator:
         # Lists of numpy data arrays to be concatenated.
         self.miller_indices_output = []
         self.xyzobs_output = []
+        self.xyzobs_mm_output = []
         self.xyzcal_px_output = []
         self.delpsical_output = []
         self.ids_output = []
@@ -230,6 +234,7 @@ class OutputAggregator:
         self.covariances = []
         self.bboxes = []
         self.mobs = []
+        self.xyzobs_px_variance = []
 
     def set_output_identifiers(self):
         self.output_experiment_ids = sorted(
@@ -255,6 +260,7 @@ class OutputAggregator:
         self.output_crystals_id_nos.append(data_arrays.id_value)
         midx = np.array(lattice.miller_indices, dtype=int).reshape(-1, 3)
         xyzobs = np.array(lattice.xyzobs_px).reshape(-1, 3)
+        xyzobs_mm = np.array(lattice.xyzobs_mm).reshape(-1, 3)
         xyzcal = np.array(lattice.xyzcal_px).reshape(-1, 3)
         s1_reshape = np.array(lattice.s1).reshape(-1, 3)
         delpsi = np.array(lattice.delpsi)
@@ -265,11 +271,13 @@ class OutputAggregator:
         # now save for output
         self.miller_indices_output.append(midx)
         self.xyzobs_output.append(xyzobs)
+        self.xyzobs_mm_output.append(xyzobs_mm)
         self.xyzcal_px_output.append(xyzcal)
         self.intensities.append(data_arrays.intensity[lattice.selection_for_input])
         self.covariances.append(data_arrays.covariance[lattice.selection_for_input])
         self.bboxes.append(data_arrays.bbox[lattice.selection_for_input])
         self.mobs.append(data_arrays.mobs[lattice.selection_for_input])
+        self.xyzobs_px_variance.append(data_arrays.xyz_var[lattice.selection_for_input])
         self.delpsical_output.append(np.array(delpsi))
         self.s1_output.append(s1_reshape)
         self.ids_output.append(np.full(n, self.output_id, dtype=np.int32))
@@ -277,7 +285,7 @@ class OutputAggregator:
         self.new_id_to_old_id[self.output_id] = data_arrays.id_value
         self.output_id += 1
 
-    def write_table(self, filename):
+    def write_table(self, filename, px_to_mm_factor):
         with h5py.File(Path.cwd() / filename, "w") as output_refl:
             output_refl.attrs["file_type"] = DIALS_FILE_TYPE
             output_refl.attrs["file_version"] = DIALS_FILE_VERSION
@@ -286,6 +294,12 @@ class OutputAggregator:
             group["id"] = ids_array
             group["image"] = np.concatenate(self.image_nos_output)
             group["xyzobs.px.value"] = np.concatenate(self.xyzobs_output)
+            group["xyzobs.px.variance"] = np.concatenate(self.xyzobs_px_variance)
+            group["xyzobs.mm.value"] = np.concatenate(self.xyzobs_mm_output)
+            if px_to_mm_factor:
+                xyzobs_mm_var = group["xyzobs.px.variance"][:]* px_to_mm_factor * px_to_mm_factor
+                xyzobs_mm_var[:,2] = 0
+                group["xyzobs.mm.variance"] = xyzobs_mm_var
             group["xyzcal.px"] = np.concatenate(self.xyzcal_px_output)
             group["s1"] = np.concatenate(self.s1_output)
             group["delpsical.rad"] = np.concatenate(self.delpsical_output)
@@ -414,6 +428,7 @@ def run(args=None):
             # if "bbox" in processing_group:
             bboxes = processing_group["bbox"][:]
             spot_mobs = processing_group["spot_mobs_2d"][:]
+            xyzobs_px_var = processing_group["xyzobs.px.variance"][:]
     except Exception as e:
         logger.info(
             f"Unable to interpret the reflection file - please check input.\n Error: {e}"
@@ -469,6 +484,7 @@ def run(args=None):
                     covariance=covariances[start:end],
                     bbox=bboxes[start:end],
                     mobs=spot_mobs[start:end],
+                    xyz_var=xyzobs_px_var[start:end],
                 )
             )
 
@@ -583,7 +599,10 @@ def run(args=None):
             "No images successfully indexed, no reflection output will be written."
         )
     else:
-        output_aggregator.write_table("indexed.refl")
+        px_to_mm_factor = None
+        if (detector["pixel_size_x"] == detector["pixel_size_y"]):
+            px_to_mm_factor = detector["pixel_size_x"]
+        output_aggregator.write_table("indexed.refl", px_to_mm_factor)
     t3 = time.time()
     logger.info(
         f"Setup time: {t1 - st:.3f}s, index time {t2 - t1:.3f}s, write time {t3 - t2:.3f}s"
