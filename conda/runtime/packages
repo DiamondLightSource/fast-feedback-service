@@ -16,3 +16,4 @@ zocalo
 scikit-build-core
 setuptools_scm
 nanobind
+tabulate

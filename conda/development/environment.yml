@@ -31,5 +31,6 @@ dependencies:
   - rich=15.0.0
   - setuptools_scm=10.3.4
   - spdlog=1.17.0
+  - tabulate=0.10.0
   - workflows=3.8
   - zocalo=1.5.0
