@@ -297,7 +297,7 @@ class OutputAggregator:
             group["xyzobs.px.variance"] = np.concatenate(self.xyzobs_px_variance)
             group["xyzobs.mm.value"] = np.concatenate(self.xyzobs_mm_output)
             if px_to_mm_factor:
-                xyzobs_mm_var = group["xyzobs.px.variance"][:]* px_to_mm_factor * px_to_mm_factor
+                xyzobs_mm_var = group["xyzobs.px.variance"][:] * px_to_mm_factor * px_to_mm_factor
                 xyzobs_mm_var[:,2] = 0
                 group["xyzobs.mm.variance"] = xyzobs_mm_var
             group["xyzcal.px"] = np.concatenate(self.xyzcal_px_output)

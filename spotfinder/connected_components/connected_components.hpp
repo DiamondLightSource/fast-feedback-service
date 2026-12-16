@@ -102,7 +102,6 @@ class Reflection3D {
                       weighted_sum_z / total_intensity};
         total_intensity_cache_ = total_intensity;
         com_cached_ = true;  // Mark cache as valid
-        
         return com_cache_;
     }
 
@@ -117,8 +116,6 @@ class Reflection3D {
             sum_pixels_delta_sq_ += dsq * signal.intensity;
             sum_pixels_sq += std::pow(signal.intensity, 2);
         }
-        // mse = unbiased_variance() / sum_pixels_  + 1.0 / 12.0;
-        // unbiased_variance = sum_pixels_delta_sq_ * sum_pixels_ / (pow2(sum_pixels_) - sum_pixels_sq_);
         Vector3d unbiased_variance = sum_pixels_delta_sq_ * total_intensity_cache_ / (std::pow(total_intensity_cache_,2) - sum_pixels_sq);
         Vector3d xyzobs_px_var = (unbiased_variance / total_intensity_cache_) + Vector3d{1.0/12.0, 1.0/12.0, 1.0/12.0};
         return xyzobs_px_var;

@@ -865,8 +865,7 @@ int run(const SpotfinderOptions &options,
     std::mutex
       reflection_centers_2d_mutex;  // Mutex to protect the reflection centers 2d map
     std::unique_ptr<std::map<int, std::vector<double>>> xyz_px_var_mapptr = nullptr;
-    std::mutex
-      xyz_px_var_mutex;  // Mutex to protect the reflection centers 2d map
+    std::mutex xyz_px_var_mutex;  // Mutex to protect the xyz_px_var map
     std::unique_ptr<std::map<int, std::vector<int>>> reflection_bbox_2d = nullptr;
     std::mutex reflection_bbox_2d_mutex;  // Mutex to protect the reflection bbox 2d map
     std::unique_ptr<std::map<int, std::vector<double>>> reflection_intensities_mapptr =
@@ -1380,7 +1379,7 @@ int run(const SpotfinderOptions &options,
         constexpr int min_bbox_depth = 5;
         int n_sigma_m = 0;
 
-        for (auto &refl : reflections_3d) {
+        for (const auto &refl : reflections_3d) {
             auto [x, y, z] = refl.center_of_mass();
             auto [xmm, ymm] = panel.px_to_mm(x, y);
             Vector3d s1 = panel.get_lab_coord(xmm, ymm);
