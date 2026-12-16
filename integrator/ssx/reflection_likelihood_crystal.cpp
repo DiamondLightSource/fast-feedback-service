@@ -1,0 +1,186 @@
+#include "reflection_likelihood_crystal.hpp"
+
+#include <Eigen/Dense>
+#include <cmath>
+
+#include "model.hpp"
+
+std::vector<Vector3d> rotate_vec3_double(const Eigen::Matrix3d &R,
+                                         const std::vector<Vector3d> &v) {
+    std::vector<Vector3d> result(v.size());
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        result[i] = R * v[i];
+    }
+    return result;
+}
+
+Vector2d compute_dmbar(const Matrix3d &S, const Vector3d &dmu, double epsilon) {  //
+    // how to efficiently assert that abs(S(2,2)) > eps during refinement cycles?
+    double S22_inv = 1.0 / S(2, 2);
+    Vector2d A = dmu.block<2, 1>(0, 0);
+    Vector2d D = -S.block<2, 1>(0, 2) * S22_inv * dmu(2, 0);
+
+    return A + D;
+}
+
+ConditionalDistributionCrystalRefine::ConditionalDistributionCrystalRefine(
+  double norm_s0,
+  const Vector3d &mu,
+  const std::vector<Vector3d> &dmu,
+  const Matrix3d &S)
+    : mu_(mu), dmu_(dmu), S_(S) {
+    dmbar_.resize(dmu_.size());
+    Matrix2d S11 = S.block<2, 2>(0, 0);
+    Eigen::Vector2d S12 = S.block<2, 1>(0, 2);
+    Eigen::RowVector2d S21 = S.block<1, 2>(2, 0);
+
+    double S22 = S(2, 2);
+    Vector2d mu1 = mu.head<2>();
+    double mu2 = mu(2);
+
+    epsilon_ = norm_s0 - mu2;
+    mubar_ = mu1 + S12 * (epsilon_ / S22);
+    Sbar_ = S11 - (S12 / S22) * S21;
+
+    for (std::size_t i = 0; i < dmbar_.size(); ++i) {
+        dmbar_[i] = compute_dmbar(S_, dmu_[i], epsilon_);
+    }
+}
+
+const Vector2d &ConditionalDistributionCrystalRefine::mean() const {
+    return mubar_;
+}
+
+const Matrix2d &ConditionalDistributionCrystalRefine::sigma() const {
+    return Sbar_;
+}
+
+double ConditionalDistributionCrystalRefine::epsilon() const {
+    return epsilon_;
+}
+
+const MuDerivativeVectors &
+ConditionalDistributionCrystalRefine::first_derivatives_of_mean() const {
+    return dmbar_;
+}
+
+ReflectionLikelihoodCrystalRefine::ReflectionLikelihoodCrystalRefine(
+  SSXCrystalModelRefineCrystal &model,
+  Eigen::Matrix3d &A,
+  const Eigen::Vector3d &s0,
+  const Eigen::Vector3d &sp,
+  const Eigen::Vector3i &h,
+  double ctot,
+  const Eigen::Vector2d &mobs,
+  const Eigen::Matrix2d &sobs)
+    : model_(model),
+      A_(A),
+      h_(h.cast<double>()),
+      s0_(s0),
+      sp_(sp),
+      r_(A_ * h_),
+      norm_s0_(s0.norm()),
+      ctot_(ctot),
+      sobs_(sobs),
+      R_(compute_change_of_basis_operation(s0, sp)),
+      mobs_(mobs),
+      mu_(R_ * (s0_ + r_)),
+      S_(R_ * model_.Mparam().sigma() * R_.transpose()),  // fixed during refinement
+      // dS is zero for fixed M model
+      dmu_(rotate_vec3_double(R_, model_.calc_dr_dp(h_))),
+      conditional_(norm_s0_, mu_, dmu_, S_) {}
+
+const ConditionalDistributionCrystalRefine &
+ReflectionLikelihoodCrystalRefine::conditional() const {
+    return conditional_;
+}
+const Vector2d &ReflectionLikelihoodCrystalRefine::mobs() const {
+    return mobs_;
+}
+
+void ReflectionLikelihoodCrystalRefine::update() {
+    A_ = model_.Uparam().get_state() * model_.Bparam().get_state();
+    r_ = A_ * h_;
+    mu_ = R_ * (s0_ + r_);
+    dmu_ = rotate_vec3_double(R_, model_.calc_dr_dp(h_));
+    // make a new conditional distribution with updated values.
+    conditional_ = ConditionalDistributionCrystalRefine(norm_s0_, mu_, dmu_, S_);
+}
+
+double ReflectionLikelihoodCrystalRefine::log_likelihood() const {
+    // Calculates the log likelihood.
+
+    // Marginal
+    double S22 = S_(2, 2);
+    const double S22_inv = 1.0 / S22;
+    double mu2 = mu_(2);
+
+    // Conditional
+    const Matrix2d &Sbar = conditional_.sigma();
+    Vector2d mubar = conditional_.mean();
+    Matrix2d Sbar_inv = Sbar.inverse();
+    double Sbar_det = Sbar.determinant();
+
+    // Use ctot as weights for marginal and conditional components
+
+    // Compute the marginal likelihood
+    double m_d = norm_s0_ - mu2;
+    double m_lnL = ctot_ * (std::log(S22) + S22_inv * std::pow(m_d, 2));
+
+    //Compute the conditional likelihood
+    Vector2d c_d = mobs_ - mubar;
+    Eigen::Matrix2d V = sobs_ + c_d * c_d.transpose();
+    double c_lnL = ctot_ * (std::log(Sbar_det) + (Sbar_inv * V).trace());
+
+    //Return the joint likelihood
+    double jLL = -0.5 * (m_lnL + c_lnL);
+    return jLL;
+}
+
+ParameterVector ReflectionLikelihoodCrystalRefine::first_derivatives() const {
+    // Marginal
+    const double S22 = S_(2, 2);
+    const double S22_inv = 1.0 / S22;
+    const double mu2 = mu_(2);
+
+    // Conditional
+    const Matrix2d &Sbar = conditional_.sigma();
+    const Vector2d &mubar = conditional_.mean();
+    const MuDerivativeVectors &dmbar = conditional_.first_derivatives_of_mean();
+    const Matrix2d Sbar_inv = Sbar.inverse();
+
+    const double epsilon = norm_s0_ - mu2;
+    const Vector2d c_d = mobs_ - mubar;
+
+    // Use ctot as weights for marginal and conditional components
+    // Precalculate a few things.
+    const Vector2d Sbar_inv_cd = Sbar_inv * c_d;
+    ParameterVector U_vec = ParameterVector::Zero(model_.n_params());
+    ParameterVector W_vec = ParameterVector::Zero(model_.n_params());
+
+    for (std::size_t i = 0; i < dmbar.size(); ++i) {
+        U_vec(i) = -2.0 * ctot_ * S22_inv * epsilon * dmu_[i](2);
+        //W_vec(i) = -2.0 * ctot_ * (Sbar_inv * (c_d * dmbar[i].transpose())).trace();
+        W_vec(i) = -2.0 * ctot_ * dmbar[i].dot(Sbar_inv_cd);  // Using tr(AuvT) = vTau
+    }
+    return -0.5 * (U_vec + W_vec);
+}
+
+FisherMatrix ReflectionLikelihoodCrystalRefine::fisher_information() const {
+    const double S22 = S_(2, 2);
+    const double S22_inv = 1.0 / S22;
+    const Matrix2d &Sbar = conditional_.sigma();
+    const MuDerivativeVectors &dmbar = conditional_.first_derivatives_of_mean();
+    const Matrix2d Sbar_inv = Sbar.inverse();
+    FisherMatrix I = FisherMatrix::Zero(model_.n_params(), model_.n_params());
+
+    for (std::size_t j = 0; j < dmbar.size(); ++j) {
+        for (std::size_t i = 0; i < dmbar.size(); ++i) {
+            // Conditional mean contribution
+            const double W = 2.0 * (Sbar_inv * dmbar[i] * dmbar[j].transpose()).trace();
+            const double X = 2.0 * dmu_[i](2) * dmu_[j](2) * S22_inv;
+            I(j, i) = 0.5 * ctot_ * (W + X);
+        }
+    }
+    return I;
+}

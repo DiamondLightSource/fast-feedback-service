@@ -4,12 +4,17 @@ add_library(ssx_integrator STATIC
     ssx_integrate.cpp
     max_likelihood_target.cpp
     reflection_likelihood.cpp
+    reflection_likelihood_crystal.cpp
+    model.hpp
     ${CMAKE_SOURCE_DIR}/src/integrator/sigma_estimation.cc
 )
 
 target_include_directories(ssx_integrator PUBLIC
     ${PROJECT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/include
+)
+target_include_directories(ssx_integrator  
+    PUBLIC ${CMAKE_SOURCE_DIR}/baseline/refiner
 )
 
 target_link_libraries(ssx_integrator PUBLIC
@@ -19,6 +24,7 @@ target_link_libraries(ssx_integrator PUBLIC
     spdlog::spdlog
     ffs_common
     predictor
+    refiner
 )
 
 nanobind_add_module(integrate

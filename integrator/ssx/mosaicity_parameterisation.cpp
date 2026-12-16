@@ -42,7 +42,7 @@ Matrix3d Simple6MosaicityParameterisation::sigma() const {
     return m * m.transpose();
 }
 
-DerivativeMatrices Simple6MosaicityParameterisation::first_derivatives() const {
+MDerivativeMatrices Simple6MosaicityParameterisation::first_derivatives() const {
     const double b1 = parameters_(0);
     const double b2 = parameters_(1);
     const double b3 = parameters_(2);
@@ -50,7 +50,7 @@ DerivativeMatrices Simple6MosaicityParameterisation::first_derivatives() const {
     const double b5 = parameters_(4);
     const double b6 = parameters_(5);
 
-    DerivativeMatrices dSigma;
+    MDerivativeMatrices dSigma;
 
     dSigma[0] << 2.0 * b1, b2, b4, b2, 0.0, 0.0, b4, 0.0, 0.0;
 

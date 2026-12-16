@@ -15,6 +15,7 @@
 
 #include "../fisher_scoring_max_likelihood.hpp"
 #include "../max_likelihood_target.hpp"
+#include "../model.hpp"
 #include "../mosaicity_parameterisation.hpp"
 #include "../reflection_likelihood.hpp"
 #include "../ssx_integrate.hpp"
@@ -55,14 +56,27 @@ TEST(SSXIntegrator, target_calculations) {
                               {-0.25182638, 0.02916701, -1.59311925}});
 
     // Compare LL values to equivalent calculations from dials.
-    ParameterVector params({1e-3, 2e-3, 3e-3, 4e-3, 5e-3, 6e-3});
-    Simple6MosaicityParameterisation model(params);
+    ParameterVector params(6);
+    params[0] = 1e-3;
+    params[1] = 2e-3;
+    params[2] = 3e-3;
+    params[3] = 4e-3;
+    params[4] = 5e-3;
+    params[5] = 6e-3;
+    Simple6MosaicityParameterisation Mmodel(params);
+    SSXCrystalModel model(crystal, Mmodel);
     MaximumLikelihoodTarget target(
-      model, A, s0, sp, covariances, intensities, miller_indices, mobs);
+      model, s0, sp, covariances, intensities, miller_indices, mobs);
     double ll = target.log_likelihood();
     std::cout << ll << std::endl;
     EXPECT_NEAR(ll, 5891.998590653, 1e-3);
-    ParameterVector params2({2e-3, 3e-3, 4e-3, 5e-3, 6e-3, 7e-3});
+    ParameterVector params2(6);
+    params2[0] = 2e-3;
+    params2[1] = 3e-3;
+    params2[2] = 4e-3;
+    params2[3] = 5e-3;
+    params2[4] = 6e-3;
+    params2[5] = 7e-3;
     model.set_parameters(params2);
     target.update();
     double ll2 = target.log_likelihood();
@@ -171,7 +185,9 @@ TEST(SSXIntegrator, ssx_refine_mosaicity) {
                        mobs_span,
                        s0,
                        panel,
-                       A);
+                       crystal,
+                       10,
+                       0);
     auto mosaicity = model.value().mosaicity();
     EXPECT_NEAR(mosaicity.min * 1e6, 80.1153, 1e-3);  // Verified calculations
     EXPECT_NEAR(mosaicity.mid * 1e6, 629.709, 1e-3);  // Verified calculations
@@ -227,7 +243,7 @@ TEST(SSXIntegrator, ssx_predict) {
     Vector3d a(-49.87873210808719, -15.20510152622829, -56.55306758976276);
     Vector3d b(53.86563471994483, 22.38534427742018, -53.177943634990626);
     Vector3d c(26.968649257725442, -73.12672631215553, -2.196321822105007);
-    gemmi::SpaceGroup sg(1);
+    gemmi::SpaceGroup sg = *gemmi::find_spacegroup_by_name("P1");
     Crystal crystal(a, b, c, sg);
     MonochromaticBeam beam(0.6199);
     Vector3d s0 = beam.get_s0();
@@ -235,7 +251,7 @@ TEST(SSXIntegrator, ssx_predict) {
 
     Eigen::Matrix<double, 6, 1> params{1e-4, 2e-4, 3e-4, 1e-5, 2e-5, 3e-5};
     Simple6MosaicityParameterisation model(params);
-    std::vector<Prediction> predictions = predict_ssx(model, s0, panel, A, 10);
+    std::vector<Prediction> predictions = predict_ssx(model, s0, panel, crystal, 10);
     EXPECT_EQ(predictions.size(), 239);  // Verified calculations.
     std::vector<double> expected_s1_x = {0.5735814237076354,
                                          0.5405138987177266,

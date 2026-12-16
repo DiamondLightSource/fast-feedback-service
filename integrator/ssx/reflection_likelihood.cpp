@@ -3,6 +3,8 @@
 #include <Eigen/Dense>
 #include <cmath>
 
+#include "model.hpp"
+
 /*
 This is the per-reflection calculation code.
 Using the observed covariance, observed centroid and the 6-parameter mosaicity model,
@@ -31,10 +33,10 @@ Vector2d compute_dmbar(const Matrix3d &S, const Matrix3d &dS, double epsilon) {
     return B + C;
 }
 
-DerivativeMatrices rotate_mat3_double(const Eigen::Matrix3d &R,
-                                      const DerivativeMatrices &A) {
-    DerivativeMatrices result;
-    for (std::size_t i = 0; i < 6; ++i) {
+MDerivativeMatrices rotate_mat3_double(const Eigen::Matrix3d &R,
+                                       const MDerivativeMatrices &A) {
+    MDerivativeMatrices result;
+    for (std::size_t i = 0; i < A.size(); ++i) {
         result[i] = R * A[i] * R.transpose();
     }
     return result;
@@ -47,8 +49,8 @@ Eigen::Matrix3d compute_S(const Simple6MosaicityParameterisation &model,
     return R * model.sigma() * R.transpose();
 }
 
-DerivativeMatrices compute_dS(const Simple6MosaicityParameterisation &model,
-                              const Eigen::Matrix3d &R) {
+MDerivativeMatrices compute_dS(const Simple6MosaicityParameterisation &model,
+                               const Eigen::Matrix3d &R) {
     return rotate_mat3_double(R, model.first_derivatives());
 }
 
@@ -57,8 +59,10 @@ DerivativeMatrices compute_dS(const Simple6MosaicityParameterisation &model,
 ConditionalDistribution::ConditionalDistribution(double norm_s0,
                                                  const Vector3d &mu,
                                                  const Matrix3d &S,
-                                                 const DerivativeMatrices &dS)
+                                                 const MDerivativeMatrices &dS)
     : mu_(mu), S_(S), dS_(dS) {
+    dSbar_.resize(dS_.size());
+    dmbar_.resize(dS_.size());
     Matrix2d S11 = S.block<2, 2>(0, 0);
     Eigen::Vector2d S12 = S.block<2, 1>(0, 2);
     Eigen::RowVector2d S21 = S.block<1, 2>(2, 0);
@@ -100,27 +104,28 @@ const MuDerivativeVectors &ConditionalDistribution::first_derivatives_of_mean() 
     return dmbar_;
 }
 
-ReflectionLikelihood::ReflectionLikelihood(
-  const Simple6MosaicityParameterisation &model,
-  const Eigen::Matrix3d &A,
-  const Eigen::Vector3d &s0,
-  const Eigen::Vector3d &sp,
-  const Eigen::Vector3i &h,
-  double ctot,
-  const Eigen::Vector2d &mobs,
-  const Eigen::Matrix2d &sobs)
+ReflectionLikelihood::ReflectionLikelihood(SSXCrystalModel &model,
+                                           Eigen::Matrix3d &A,
+                                           const Eigen::Vector3d &s0,
+                                           const Eigen::Vector3d &sp,
+                                           const Eigen::Vector3i &h,
+                                           double ctot,
+                                           const Eigen::Vector2d &mobs,
+                                           const Eigen::Matrix2d &sobs)
     : model_(model),
+      A_(A),
+      h_(h.cast<double>()),
       s0_(s0),
       sp_(sp),
-      r_(A * h.cast<double>()),
+      r_(A_ * h_),
       norm_s0_(s0.norm()),
       ctot_(ctot),
       sobs_(sobs),
       R_(compute_change_of_basis_operation(s0, sp)),
       mobs_(mobs),
       mu_(R_ * (s0_ + r_)),
-      S_(compute_S(model_, R_)),
-      dS_(compute_dS(model_, R_)),
+      S_(compute_S(model_.Mparam(), R_)),
+      dS_(compute_dS(model_.Mparam(), R_)),
       conditional_(norm_s0_, mu_, S_, dS_) {}
 
 const ConditionalDistribution &ReflectionLikelihood::conditional() const {
@@ -133,8 +138,9 @@ const Vector2d &ReflectionLikelihood::mobs() const {
 void ReflectionLikelihood::update() {
     // s2 unchanged as r unchanged
     // mu unchanged, so no dmu term.
-    S_ = compute_S(model_, R_);
-    dS_ = compute_dS(model_, R_);
+    S_ = compute_S(model_.Mparam(), R_);
+    dS_ = compute_dS(model_.Mparam(), R_);
+
     // make a new conditional distribution with updated values.
     conditional_ = ConditionalDistribution(norm_s0_, mu_, S_, dS_);
 }
@@ -192,11 +198,11 @@ ParameterVector ReflectionLikelihood::first_derivatives() const {
     const Matrix2d V2 = I - Sbar_inv * V1;
     const Vector2d Sbar_inv_cd = Sbar_inv * c_d;
 
-    ParameterVector U_vec = ParameterVector::Zero();
-    ParameterVector V_vec = ParameterVector::Zero();
-    ParameterVector W_vec = ParameterVector::Zero();
+    ParameterVector U_vec = ParameterVector::Zero(model_.n_params());
+    ParameterVector V_vec = ParameterVector::Zero(model_.n_params());
+    ParameterVector W_vec = ParameterVector::Zero(model_.n_params());
 
-    for (std::size_t i = 0; i < 6; ++i) {
+    for (std::size_t i = 0; i < dmbar.size(); ++i) {
         U_vec(i) = ctot_ * S22_inv * dS_[i](2, 2) * (1.0 - S22_inv * epsilon * epsilon);
         V_vec(i) = ctot_ * (Sbar_inv * dSbar[i] * V2).trace();
         //W_vec(i) = -2.0 * ctot_ * (Sbar_inv * (c_d * dmbar[i].transpose())).trace();
@@ -212,11 +218,11 @@ FisherMatrix ReflectionLikelihood::fisher_information() const {
     const SigmaDerivativeMatrices &dSbar = conditional_.first_derivatives_of_sigma();
     const MuDerivativeVectors &dmbar = conditional_.first_derivatives_of_mean();
     const Matrix2d Sbar_inv = Sbar.inverse();
-    FisherMatrix I = FisherMatrix::Zero();
+    FisherMatrix I = FisherMatrix::Zero(model_.n_params(), model_.n_params());
 
-    for (std::size_t j = 0; j < 6; ++j) {
+    for (std::size_t j = 0; j < dmbar.size(); ++j) {
         const double dS22_j = dS_[j](2, 2);
-        for (std::size_t i = 0; i < 6; ++i) {
+        for (std::size_t i = 0; i < dmbar.size(); ++i) {
             const double dS22_i = dS_[i](2, 2);
             // Marginal contribution
             const double U = S22_inv * dS22_j * S22_inv * dS22_i;

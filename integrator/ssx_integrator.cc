@@ -132,6 +132,15 @@ class SSXIntegratorArgumentParser : public CUDAArgumentParser {
             "Background model - constant (Tukey/IQR outlier rejection) or "
             "glm (robust-Poisson GLM constant background).")
           .default_value<std::string>("glm");
+        add_argument("--space-group", "-sg")
+          .help(
+            "Space group to apply to the crystal - lattice constraints will be imposed "
+            "during cell refinement.")
+          .default_value<std::string>("");
+        add_argument("--min-reflections")
+          .help("Minimum number of reflections needed for crystal refinement.")
+          .default_value<uint32_t>(10)
+          .scan<'u', uint32_t>();
     }
 };
 #pragma endregion Argument Parsing
@@ -264,6 +273,18 @@ int run(SSXIntegratorArgumentParser &parser,
         return 1;
     }
 
+    gemmi::SpaceGroup space_group;
+    std::string space_group_str = parser.get<std::string>("space-group");
+    if (space_group_str.size() > 0) {
+        try {
+            space_group = *gemmi::find_spacegroup_by_name(space_group_str);
+        } catch (std::exception &ex) {
+            logger.error("Failed to parse space_group: error {}", ex.what());
+            return 1;
+        }
+    }
+    uint32_t min_reflections = parser.get<uint32_t>("min-reflections");
+
     BackgroundModel background_model =
       parse_background_model(parser.get<std::string>("background"));
     logger.info("Background model: {}", parser.get<std::string>("background"));
@@ -283,7 +304,10 @@ int run(SSXIntegratorArgumentParser &parser,
             continue;
         }
         std::string identifier = expt.identifier();
-        Crystal this_crystal = expt.crystal();
+        Crystal &this_crystal = expt.crystal();
+        if (space_group_str.size() > 0) {
+            this_crystal.set_space_group(space_group);
+        }
         int image_no = expt.scan().get_image_range()[0] - 1;
         max_img_no = std::max(max_img_no, image_no);
         identifier_to_image_number[identifier] = image_no;
@@ -345,7 +369,7 @@ int run(SSXIntegratorArgumentParser &parser,
                         reflections_in_image[image_no] = n;
                         num_reflections += n;
                     }
-                    Crystal this_crystal = identifier_to_crystal_model[identifier];
+                    Crystal &this_crystal = identifier_to_crystal_model[identifier];
                     // make mdspans of data
                     auto xyzobs_px_ = table.column<double>("xyzobs.px.value");
                     if (!xyzobs_px_.has_value()) {
@@ -421,6 +445,7 @@ int run(SSXIntegratorArgumentParser &parser,
                     mdspan_type<const double> mobs = mobs_opt.value();
 
                     // refine predict
+                    // Just pass in crystal, then don't need to return?
                     std::optional<Simple6MosaicityParameterisation> model =
                       refine_mosaicity(xyzcal_px,
                                        xyzobs_px,
@@ -430,14 +455,12 @@ int run(SSXIntegratorArgumentParser &parser,
                                        mobs,
                                        s0,
                                        panel,
-                                       this_crystal.get_A_matrix());
+                                       this_crystal,
+                                       min_reflections,
+                                       3);
                     if (model.has_value()) {
-                        std::vector<Prediction> predictions =
-                          predict_ssx(model.value(),
-                                      s0,
-                                      panel,
-                                      this_crystal.get_A_matrix(),
-                                      xyzcal_px.extent(0));
+                        std::vector<Prediction> predictions = predict_ssx(
+                          model.value(), s0, panel, this_crystal, xyzcal_px.extent(0));
                         logger.info("Predicted {} reflections on image {}",
                                     predictions.size(),
                                     image_no);
@@ -1070,12 +1093,24 @@ int run(SSXIntegratorArgumentParser &parser,
     ReflectionTable success_data = integrated_data.select(success_bool);
     int n_integrated =
       success_data.column<double>("intensity.sum.value").value().extent(0);
+    if (n_integrated == 0) {
+        logger.info("No crystals successfully integrated.");
+        return 0;
+    }
     logger.info(
       "Writing {} integrated reflections to {}", n_integrated, "integrated.refl");
     success_data.write("integrated.refl");
 
     // Need to add profile models to an integrated.expt list.
     ExperimentList integrated_expts = elist.select(identifiers_to_keep);
+    for (auto &expt : integrated_expts) {
+        std::string identifier = expt.identifier();
+        expt.set_crystal(identifier_to_crystal_model[identifier]);
+        int image_no = identifier_to_image_number[identifier];
+        Simple6MosaicityParameterisation ellipsoid_model = (*models_mapptr)[image_no];
+        EllipsoidProfileS6 dx2_model(ellipsoid_model.parameters());
+        expt.set_profile(dx2_model);
+    }
     json integrated_elist_json = integrated_expts.to_json();
     std::string efile_name = "integrated.expt";
     std::ofstream efile(efile_name);

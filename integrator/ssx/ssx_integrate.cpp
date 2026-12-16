@@ -10,6 +10,7 @@
 #include "integrator/extent.hpp"
 #include "integrator/sigma_estimation.hpp"
 #include "max_likelihood_target.hpp"
+#include "model.hpp"
 #include "predictor/index_generators.hpp"
 #include "reflection_likelihood.hpp"
 
@@ -30,7 +31,9 @@ std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
   mdspan_type<const double> &mobs,
   const Eigen::Vector3d &s0,
   const Panel &panel,
-  const Eigen::Matrix3d &A) {
+  Crystal &crystal,
+  uint32_t min_reflections,  // needs to be at least greater than n_params
+  std::size_t n_cycles) {
     double max_separation = 2.0;
     // perform max separation filter
     std::vector<std::size_t> keep;
@@ -43,7 +46,7 @@ std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
         }
     }
 
-    if (keep.size() < 8) {
+    if (keep.size() < min_reflections) {
         // Return a null model
         logger.info("Unable to refine as only {} reflections remain after filtering",
                     keep.size());
@@ -90,8 +93,7 @@ std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
     // in the matrix
 
     // Note model must outlive max likelihood target due to reference.
-    Simple6MosaicityParameterisation model =
-      Simple6MosaicityParameterisation::from_sigma_d(overall_sigma_b);
+    SSXCrystalModel model(crystal, overall_sigma_b);
     double s0_length = s0.norm();
     const std::size_t n1 = miller_indices_f.size();
     std::vector<Vector3d> sp_list;
@@ -104,35 +106,60 @@ std::optional<Simple6MosaicityParameterisation> refine_mosaicity(
     }
 
     MaximumLikelihoodTarget target(
-      model, A, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
-    FisherScoringMaximumLikelihood scorer =
-      FisherScoringMaximumLikelihood(model, target);
+      model, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
+    FisherScoringMaximumLikelihoodDefault scorer(model, target);
     try {
         scorer.solve();
     } catch (const std::exception &e) {
         logger.info("Mosaicity refinement failed: {}", e.what());
         return {};
     }
-    return model;
+
+    Matrix3d refined_A;
+    for (std::size_t i = 0; i < n_cycles; ++i) {
+        crystal.apply_lattice_constraints();
+        SSXCrystalModelRefineCrystal model2(crystal, model.Mparam());
+        MaximumLikelihoodTargetRefineCrystal target2(
+          model2, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
+        FisherScoringMaximumLikelihoodRefineCrystal scorer2(model2, target2);
+        try {
+            scorer2.solve();
+        } catch (const std::exception &e) {
+            logger.info("Crystal refinement failed: {}", e.what());
+            return {};
+        }
+        refined_A = model2.Uparam().get_state() * model2.Bparam().get_state();
+        crystal.set_A_matrix(refined_A);
+        SSXCrystalModel model3(crystal, model.Mparam());
+        MaximumLikelihoodTarget target3(
+          model3, s0, sp_list, covariances_f, intensities_f, miller_indices_f, mobs_f);
+        FisherScoringMaximumLikelihoodDefault scorer3(model3, target3);
+        try {
+            scorer3.solve();
+        } catch (const std::exception &e) {
+            logger.info("Mosaicity refinement failed: {}", e.what());
+            return {};
+        }
+
+        model.Mparam().set_parameters(model3.Mparam().parameters());
+    }
+    return model.Mparam();
 }
 
 std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &model,
                                     const Vector3d &s0,
                                     const Panel &panel,
-                                    const Matrix3d &A,
+                                    const Crystal &crystal,
                                     const int nobs) {
-    gemmi::SpaceGroup space_group = *gemmi::find_spacegroup_by_name("P1");
-    gemmi::GroupOps crystal_symmetry_operations = space_group.operations();
-
     // Make detector from panel
     std::vector<Panel> panels;
     panels.push_back(panel);
     const Detector detector(panels);
 
     auto mosaicity = model.mosaicity();
-    Crystal crystal(A, space_group);
     const gemmi::UnitCell cell = crystal.get_unit_cell();
-
+    gemmi::GroupOps crystal_symmetry_operations =
+      crystal.get_space_group().operations();
     // FIXME, ideally do idxgen once on a best cell estimate and provide as input,
     // to avoid repeated calcs.
     double dmin = panel.get_max_resolution_at_corners(s0);
@@ -140,8 +167,8 @@ std::vector<Prediction> predict_ssx(const Simple6MosaicityParameterisation &mode
 
     std::vector<Eigen::Vector3i> pred_miller_indices = idxgen.to_array();
     SSXPredictor predictor(model.sigma());
-    std::vector<Prediction> predictions =
-      predictor.predict(pred_miller_indices, s0, A, detector, mosaicity.min, nobs);
+    std::vector<Prediction> predictions = predictor.predict(
+      pred_miller_indices, s0, crystal.get_A_matrix(), detector, mosaicity.min, nobs);
     return predictions;
 }
 

@@ -3,7 +3,7 @@
 #include <Eigen/Core>
 #include <array>
 
-using DerivativeMatrices = std::array<Eigen::Matrix3d, 6>;
+using MDerivativeMatrices = std::array<Eigen::Matrix3d, 6>;
 using Vector6d = Eigen::Matrix<double, 6, 1>;
 using Matrix3d = Eigen::Matrix3d;
 
@@ -33,7 +33,7 @@ class Simple6MosaicityParameterisation {
 
     Matrix3d sigma() const;
 
-    DerivativeMatrices first_derivatives() const;
+    MDerivativeMatrices first_derivatives() const;
 
     Mosaicity mosaicity() const;
 

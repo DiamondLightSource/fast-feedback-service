@@ -4,10 +4,11 @@
 #include <vector>
 
 #include "max_likelihood_target.hpp"
+#include "model.hpp"
 #include "mosaicity_parameterisation.hpp"
 
-using ParameterVector = Eigen::Matrix<double, 6, 1>;
-using FisherMatrix = Eigen::Matrix<double, 6, 6>;
+using ParameterVector = Eigen::VectorXd;
+using FisherMatrix = Eigen::MatrixXd;
 
 struct RefinementStep {
     ParameterVector parameters;
@@ -15,10 +16,11 @@ struct RefinementStep {
     double mse;
 };
 
+template <typename Model, typename Target>
 class FisherScoringMaximumLikelihood {
   public:
-    FisherScoringMaximumLikelihood(Simple6MosaicityParameterisation &model,
-                                   MaximumLikelihoodTarget &target,
+    FisherScoringMaximumLikelihood(Model &model,
+                                   Target &target,
                                    std::size_t max_iter = 1000,
                                    double tolerance = 1e-7,
                                    double ll_tolerance = 1e-6)
@@ -62,8 +64,8 @@ class FisherScoringMaximumLikelihood {
     void callback(const ParameterVector &x);
 
   private:
-    Simple6MosaicityParameterisation &model_;
-    MaximumLikelihoodTarget &target_;
+    Model &model_;
+    Target &target_;
 
     ParameterVector parameters_;
 
@@ -73,3 +75,10 @@ class FisherScoringMaximumLikelihood {
 
     std::vector<RefinementStep> history_;
 };
+
+using FisherScoringMaximumLikelihoodDefault =
+  FisherScoringMaximumLikelihood<SSXCrystalModel, MaximumLikelihoodTarget>;
+
+using FisherScoringMaximumLikelihoodRefineCrystal =
+  FisherScoringMaximumLikelihood<SSXCrystalModelRefineCrystal,
+                                 MaximumLikelihoodTargetRefineCrystal>;

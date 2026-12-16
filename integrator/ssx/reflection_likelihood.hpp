@@ -3,6 +3,7 @@
 #include <Eigen/Core>
 #include <array>
 
+#include "model.hpp"
 #include "mosaicity_parameterisation.hpp"
 #include "predictor/predict.hpp"  // For compute_change_of_basis_op
 
@@ -11,26 +12,19 @@ using Vector3d = Eigen::Vector3d;
 using Matrix2d = Eigen::Matrix2d;
 using Matrix3d = Eigen::Matrix3d;
 
-using ParameterVector = Eigen::Matrix<double, 6, 1>;
-using FisherMatrix = Eigen::Matrix<double, 6, 6>;
-using DerivativeMatrices = std::array<Eigen::Matrix3d, 6>;
-using DerivativeVectors = std::array<Vector3d, 6>;
-using SigmaDerivativeMatrices = std::array<Matrix2d, 6>;
-using MuDerivativeVectors = std::array<Vector2d, 6>;
-
-Matrix2d compute_dSbar(const Matrix3d &S, const Matrix3d &dS);
-
-Vector2d compute_dmbar(const Matrix3d &S, const Matrix3d &dS, double epsilon);
-
-DerivativeMatrices rotate_Matrix3d_double(const Matrix3d &R,
-                                          const DerivativeMatrices &A);
+using ParameterVector = Eigen::VectorXd;
+using FisherMatrix = Eigen::MatrixXd;
+using DerivativeMatrices = std::vector<Eigen::Matrix3d>;
+using DerivativeVectors = std::vector<Vector3d>;
+using SigmaDerivativeMatrices = std::vector<Matrix2d>;
+using MuDerivativeVectors = std::vector<Vector2d>;
 
 class ConditionalDistribution {
   public:
     ConditionalDistribution(double norm_s0,
                             const Vector3d &mu,
                             const Matrix3d &S,
-                            const DerivativeMatrices &dS);
+                            const MDerivativeMatrices &dS);
 
     const Vector2d &mean() const;
     const Matrix2d &sigma() const;
@@ -43,7 +37,7 @@ class ConditionalDistribution {
   private:
     Vector3d mu_;
     Matrix3d S_;
-    DerivativeMatrices dS_;
+    MDerivativeMatrices dS_;
 
     double epsilon_;
 
@@ -56,14 +50,14 @@ class ConditionalDistribution {
 
 class ReflectionLikelihood {
   public:
-    ReflectionLikelihood(const Simple6MosaicityParameterisation &model,
-                         const Matrix3d &A,
+    ReflectionLikelihood(SSXCrystalModel &model,
+                         Matrix3d &A,
                          const Vector3d &s0,
                          const Vector3d &sp,
                          const Eigen::Vector3i &h,
                          double ctot,
                          const Vector2d &mobs,
-                         const Matrix2d &sobs);
+                         const Matrix2d &sobs);  // M is free, crystal is fixed
 
     void update();
 
@@ -78,8 +72,11 @@ class ReflectionLikelihood {
     const Vector2d &mobs() const;
 
   private:
-    const Simple6MosaicityParameterisation &model_;
+    // 3 models are shared across reflections for an image
+    SSXCrystalModel &model_;
 
+    Matrix3d A_;
+    Vector3d h_;
     Vector3d s0_;
     Vector3d sp_;
     Vector3d r_;
@@ -95,7 +92,7 @@ class ReflectionLikelihood {
     Vector3d mu_;
     Matrix3d S_;
 
-    DerivativeMatrices dS_;
+    MDerivativeMatrices dS_;
 
     ConditionalDistribution conditional_;
 };
