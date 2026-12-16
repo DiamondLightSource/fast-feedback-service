@@ -1514,7 +1514,8 @@ int run(const SpotfinderOptions &options,
             }
             // Add the reflection centroids to the table
             table.add_column("xyzobs.px.value", flat_coms.size() / 3, 3, flat_coms);
-            table.add_column("xyzobs.px.variance", flat_px_var.size() / 3, 3, flat_px_var);
+            table.add_column(
+              "xyzobs.px.variance", flat_px_var.size() / 3, 3, flat_px_var);
             // Map each reflection to the generated experiment ID
             table.add_column("id", ids.size(), 1, ids);
             std::vector<std::size_t> panel_ids(
