@@ -864,6 +864,8 @@ int run(const SpotfinderOptions &options,
     std::unique_ptr<std::map<int, std::vector<float>>> reflection_centers_2d = nullptr;
     std::mutex
       reflection_centers_2d_mutex;  // Mutex to protect the reflection centers 2d map
+    std::unique_ptr<std::map<int, std::vector<double>>> xyz_px_var_mapptr = nullptr;
+    std::mutex xyz_px_var_mutex;  // Mutex to protect the xyz_px_var map
     std::unique_ptr<std::map<int, std::vector<int>>> reflection_bbox_2d = nullptr;
     std::mutex reflection_bbox_2d_mutex;  // Mutex to protect the reflection bbox 2d map
     std::unique_ptr<std::map<int, std::vector<double>>> reflection_intensities_mapptr =
@@ -894,6 +896,7 @@ int run(const SpotfinderOptions &options,
             reflection_covariances_2d =
               std::make_unique<std::map<int, std::vector<double>>>();
             mobs_mapptr = std::make_unique<std::map<int, std::vector<double>>>();
+            xyz_px_var_mapptr = std::make_unique<std::map<int, std::vector<double>>>();
         }
     }
 
@@ -1037,6 +1040,7 @@ int run(const SpotfinderOptions &options,
                             std::vector<double> spot_intensities;
                             std::vector<double> spot_covariances;
                             std::vector<double> mobs;
+                            std::vector<double> xyz_px_var;
                             std::vector<int> bboxes_xyz;
                             bboxes_xyz.reserve(reflections.size() * 6);
                             mobs.reserve(reflections.size() * 2);
@@ -1052,6 +1056,7 @@ int run(const SpotfinderOptions &options,
                                 Vector3d s1 = panel.get_lab_coord(xmm, ymm);
                                 auto [xbar_0, xbar_1, varx, vary, varxy] =
                                   r.mobs_and_covariance_2D(s1, s0, panel);
+                                Vector3d xyzobs_px_variance = r.xyzobs_px_variance();
                                 spot_covariances.push_back(varx);
                                 spot_covariances.push_back(vary);
                                 spot_covariances.push_back(varxy);
@@ -1063,6 +1068,9 @@ int run(const SpotfinderOptions &options,
                                 bboxes_xyz.push_back(r.get_y_max() + 1);
                                 bboxes_xyz.push_back(r.get_z_min());
                                 bboxes_xyz.push_back(r.get_z_max() + 1);
+                                xyz_px_var.push_back(xyzobs_px_variance[0]);
+                                xyz_px_var.push_back(xyzobs_px_variance[1]);
+                                xyz_px_var.push_back(xyzobs_px_variance[2]);
                             }
                             std::lock_guard<std::mutex> lock(
                               reflection_centers_2d_mutex);
@@ -1080,6 +1088,8 @@ int run(const SpotfinderOptions &options,
                               spot_covariances;
                             std::lock_guard<std::mutex> lock5(mobs_mutex);
                             (*mobs_mapptr)[offset_image_num] = mobs;
+                            std::lock_guard<std::mutex> lock6(xyz_px_var_mutex);
+                            (*xyz_px_var_mapptr)[offset_image_num] = xyz_px_var;
                         }
                     }
 
@@ -1455,6 +1465,7 @@ int run(const SpotfinderOptions &options,
             std::vector<double> spot_intensities;
             std::vector<double> flat_covariances;
             std::vector<double> flat_mobs;
+            std::vector<double> flat_px_var;
             std::vector<int> centers_map_keys;
             for (const auto &pair : *reflection_centers_2d) {
                 centers_map_keys.push_back(pair.first);
@@ -1463,9 +1474,13 @@ int run(const SpotfinderOptions &options,
             int id = 0;
             for (int imageno : centers_map_keys) {
                 std::vector<float> flat_coms_this = (*reflection_centers_2d)[imageno];
+                std::vector<double> flat_px_var_this = (*xyz_px_var_mapptr)[imageno];
                 int n_refls = flat_coms_this.size() / 3;
                 for (auto com : flat_coms_this) {
                     flat_coms.push_back(static_cast<double>(com));
+                }
+                for (auto var : flat_px_var_this) {
+                    flat_px_var.push_back(static_cast<double>(var));
                 }
                 for (int i = 0; i < n_refls; ++i) {
                     ids.push_back(id);
@@ -1499,6 +1514,8 @@ int run(const SpotfinderOptions &options,
             }
             // Add the reflection centroids to the table
             table.add_column("xyzobs.px.value", flat_coms.size() / 3, 3, flat_coms);
+            table.add_column(
+              "xyzobs.px.variance", flat_px_var.size() / 3, 3, flat_px_var);
             // Map each reflection to the generated experiment ID
             table.add_column("id", ids.size(), 1, ids);
             std::vector<std::size_t> panel_ids(

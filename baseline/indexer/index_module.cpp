@@ -44,6 +44,7 @@ struct IndexingResult {
     Eigen::Matrix3d A_matrix;
     std::vector<int> miller_indices;
     std::vector<double> xyzobs_px;
+    std::vector<double> xyzobs_mm;
     std::vector<double> xyzcal_px;
     std::vector<double> s1;
     std::vector<double> delpsi;
@@ -269,6 +270,8 @@ std::optional<IndexingResult> index_from_ssx_cells(
     ReflectionTable refls2;
     refls2.add_column(
       "miller_index", best_miller_indices.size() / 3, 3, best_miller_indices);
+    refls2.add_column(
+      "xyzobs.mm.value", xyzobs_mm_indexed_data.size() / 3, 3, xyzobs_mm_indexed_data);
     simple_still_reflection_predictor(s0, A2, panel, refls2);
 
     auto delpsi_2 = refls2.column<double>("delpsical.rad");
@@ -327,6 +330,8 @@ std::optional<IndexingResult> index_from_ssx_cells(
     xyzcal_px = xyzcal_px_.value();
     auto xyzobs_px_filtered_ = filtered.column<double>("xyzobs.px.value");
     auto &xyzobs_px_filtered = xyzobs_px_filtered_.value();
+    auto xyzobs_mm_filtered_ = filtered.column<double>("xyzobs.mm.value");
+    auto &xyzobs_mm_filtered = xyzobs_mm_filtered_.value();
     auto s1_ = filtered.column<double>("s1");
     auto &s1 = s1_.value();
     auto midx_ = filtered.column<int>("miller_index");
@@ -339,6 +344,9 @@ std::optional<IndexingResult> index_from_ssx_cells(
     std::vector<double> xyzobs_px_vec(
       xyzobs_px_filtered.data_handle(),
       xyzobs_px_filtered.data_handle() + xyzobs_px_filtered.size());
+    std::vector<double> xyzobs_mm_vec(
+      xyzobs_mm_filtered.data_handle(),
+      xyzobs_mm_filtered.data_handle() + xyzobs_mm_filtered.size());
     std::vector<double> delpsi_vec(delpsi.data_handle(),
                                    delpsi.data_handle() + delpsi.size());
     gemmi::UnitCell best_cell = crystals[max_index].get_unit_cell();
@@ -353,6 +361,7 @@ std::optional<IndexingResult> index_from_ssx_cells(
                           crystals[max_index].get_A_matrix(),
                           std::move(miller_index_vec),
                           std::move(xyzobs_px_vec),
+                          std::move(xyzobs_mm_vec),
                           std::move(xyzcal_px_vec),
                           std::move(s1_vec),
                           std::move(delpsi_vec),
@@ -377,6 +386,7 @@ NB_MODULE(index, m) {
       .def_prop_ro("miller_indices",
                    [](const IndexingResult &r) { return r.miller_indices; })
       .def_prop_ro("xyzobs_px", [](const IndexingResult &r) { return r.xyzobs_px; })
+      .def_prop_ro("xyzobs_mm", [](const IndexingResult &r) { return r.xyzobs_mm; })
       .def_prop_ro("xyzcal_px", [](const IndexingResult &r) { return r.xyzcal_px; })
       .def_prop_ro("s1", [](const IndexingResult &r) { return r.s1; })
       .def_prop_ro("delpsi", [](const IndexingResult &r) { return r.delpsi; })
